@@ -1,0 +1,43 @@
+# ili-update.service — One-shot service that runs ili-update.sh
+#
+# This service is triggered by ili-update.path when a Dashboard update request
+# is detected. It runs ./ili-update.sh in the ili repository and cleans up
+# the marker file afterward.
+#
+# Logging: journalctl --user -u ili-update -f
+# Status:  systemctl --user status ili-update
+
+[Unit]
+Description=ili Dashboard Update Runner
+Documentation=file://__ILI_REPO__/QUICKSTART.md#automatic-updates-dashboard-button
+After=network-online.target
+Wants=network-online.target
+# Prevent concurrent runs
+ConditionPathExists=!__ILI_REPO__/updates/.update-lock
+
+[Service]
+Type=oneshot
+User=%u
+WorkingDirectory=__ILI_REPO__
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ili-update
+
+# Use flock to prevent overlapping updates (concurrent manual ./ili-update.sh and systemd timer)
+ExecStart=/usr/bin/bash -c '\
+  exec 9> ./updates/.update-lock; \
+  flock -n 9 || { echo "Update already in progress"; exit 1; }; \
+  bash ./ili-update.sh; \
+  EXIT=$?; \
+  rm -f ./updates/.update-request; \
+  exit $EXIT'
+
+# Restart policy: don't auto-restart on failure (let the dashboard detect via health check)
+Restart=no
+
+# Run with limited privileges
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

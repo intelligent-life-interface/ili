@@ -115,7 +115,11 @@ def _maybe_report_to_github(request: Request, exc: Exception) -> None:
             return
         import asyncio
         from app.services import github_issue_service
-        component = f"{request.method} {request.url.path}"
+        # Route template (/api/boards/{board}/cards/{card_id}), never the concrete
+        # path: concrete paths carry board slugs and card ids.
+        route = request.scope.get("route")
+        template = getattr(route, "path", None) or "<unmatched>"
+        component = f"{request.method} {template}"
         loop = asyncio.get_running_loop()
         loop.run_in_executor(None, lambda: github_issue_service.report(
             "backend", "", component=component, exc=exc))
@@ -157,6 +161,7 @@ def _register_routers() -> None:
     from app.api import ki_search as ki_search_api
     from app.api import wa_whitelist as wa_whitelist_api
     from app.api import token_guard as token_guard_api
+    from app.api import update_request as update_request_api
     from app.api import usage as usage_api
     from app.api import version as version_api
     from app.api import github_issues as github_issues_api
@@ -182,6 +187,7 @@ def _register_routers() -> None:
     app.include_router(automat_api.router)
     app.include_router(ollama_queue_api.router)
     app.include_router(brainstorm_api.router)
+    app.include_router(update_request_api.router)
     from app.api import user_settings as user_settings_api
     from app.api import inactive_projects as inactive_projects_api
 

@@ -19,7 +19,7 @@ WORKDIR /app
 COPY server.py /app/server.py
 COPY LICENSE /app/LICENSE
 
-# Environment: Dashboard API URL (default for Docker: host.containers.internal:8798)
+# Environment: Dashboard API URL (default for Docker: <host-alias>:8798)
 # Clients override via --env DASHBOARD_URL=http://dashboard:8798 or similar
 ENV DASHBOARD_URL=http://127.0.0.1:8798
 

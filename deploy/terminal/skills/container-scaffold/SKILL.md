@@ -56,3 +56,19 @@ Containerfile und Unit folgen dem Skill `container-architektur` (vollqualifizier
 Basis-Image, Deps vor Code, `app/healthcheck.py` + `HEALTHCHECK`, `--memory/--cpus/
 --health-cmd` in der Unit). `scaffold.sh` ruft am Ende `container-check.sh <name>` auf;
 ein FAIL wird vor dem Deploy behoben.
+
+## Ollama-Integration (seit 28.09.2026)
+
+Jeder neue Container erhält automatisch ein `ollama/`-Verzeichnis mit:
+- **`ollama.py`** — Python-API-Wrapper (lokal 11434 oder Claude-Bridge 8950)
+- **`ollama.sh`** — Shell-Wrapper für einfache Aufrufe
+- **`requirements-ollama.txt`** — optionale Dependencies (`requests` für HTTP-Komfort)
+
+**Wann brauchen Sie das?** Wenn Ihr Projekt lokal Code-Generierung oder Analysen mit 
+Ollama-Models macht — z.B. Batch-Processing, Offline-AI, oder die Bridge fällt aus.
+
+**Standard-Verhalten:** versucht lokal (11434) → fällt auf Claude-Bridge (8950) zurück. 
+`OLLAMA_MODEL` (env) setzt das Default-Model.
+
+**Wenn nicht gebraucht:** einfach das `ollama/`-Verzeichnis löschen (unter 50 Zeilen Code, 
+nichts Kritisches).

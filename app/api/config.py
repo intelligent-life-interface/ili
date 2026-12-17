@@ -1,6 +1,6 @@
 """API-Router: Config-/Kosten-Endpoints (Migrations-Welle 1, alle read-only).
 
-Routen: /board-templates, /categories, /statuses, /api/models, /api/ai-config,
+Routen: /board-templates, /categories, /statuses, /themes, /api/models, /api/ai-config,
         /claude-cost, /ollama-usage, /api/client-config
 
 /config (GET+POST) ist am 2026-08-07 entfallen — die Routen bedienten ausschliesslich
@@ -35,6 +35,12 @@ def get_categories():
 @router.get("/statuses")
 def get_statuses():
     return config_service.statuses()
+
+
+@router.get("/themes")
+def get_themes():
+    """Zentrales Themen→Farbe-Schema (projektübergreifend)."""
+    return config_service.themes()
 
 
 @router.get("/api/models")

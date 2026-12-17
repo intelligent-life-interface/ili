@@ -76,6 +76,8 @@ def post_github_sync(
     """Triggert Sync von GitHub-Repos mit lokalen Ordnern.
 
     On-demand Sync-Wrapper für jobs/github_project_sync.py.
+    Nutzt nur Fast-Forward-Pull (--ff-only); bei Konflikten bricht ab, ohne lokal
+    zu verwerfen oder zu mergen. Push ist nicht implementiert — Lesezugriff reicht.
 
     Query-Parameter:
       - board_id: optional, nur dieses Board
@@ -88,18 +90,7 @@ def post_github_sync(
         import sys
         from pathlib import Path
         jobs_dir = Path(__file__).resolve().parents[2] / "jobs"
-        # Sync is NOT part of this release: pulling and pushing an imported
-        # repository needs conflict handling and an answer to "what if the
-        # automat commits in /projects/<board> while someone pushes from
-        # elsewhere". Import ships first, sync follows. Say so plainly instead
-        # of letting an ImportError look like a defect.
-        if not (jobs_dir / "github_project_sync.py").exists():
-            raise HTTPException(
-                status_code=501,
-                detail="Sync ist in dieser Version nicht enthalten — importieren "
-                       "und klonen funktioniert, das Zurückspielen von Änderungen "
-                       "folgt in einer späteren Version.",
-            )
+
         if jobs_dir not in sys.path:
             sys.path.insert(0, str(jobs_dir))
 
@@ -107,8 +98,6 @@ def post_github_sync(
 
         result = sync_github_projects(board_id=board_id if board_id.strip() else None, dry_run=dry_run)
         return {"status": "ok", **result}
-    except HTTPException:
-        raise
     except Exception as e:
         log.error("Fehler beim GitHub-Sync: %s", e, exc_info=True)
         raise HTTPException(status_code=500, detail=f"Sync fehlgeschlagen: {e}")

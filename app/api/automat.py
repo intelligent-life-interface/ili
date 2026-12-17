@@ -239,6 +239,9 @@ def _compute_decisions() -> dict:
                 "options": q.get("options") or [],
                 "options_generic": not q.get("options"),
                 "source": q.get("origin") or "frage",
+                # age lets the GUI flag stale questions (report 19.09.2026: "not current")
+                "asked_at": q.get("asked_at") or "",
+                "is_question": True,
             })
     except Exception as e:  # a broken second source must not empty the first one
         log.warning("Offene Fragen ausserhalb der Boards nicht lesbar: %s", e)
@@ -376,6 +379,19 @@ def decide(body: dict):
     slug = (body.get("board") or "").strip()
     card_id = (body.get("card_id") or "").strip()
     choice = (body.get("choice") or "").strip()
+    if body.get("is_question"):
+        # Question without a card (open_questions_service): there is no board card
+        # to move, so answering it means writing the answer at its source.
+        if not (card_id and choice):
+            raise HTTPException(status_code=400, detail="card_id und choice nötig")
+        from app.services import open_questions_service
+        ok = open_questions_service.answer(card_id, choice)
+        log.info("automat/decide: Frage %s beantwortet: %s (ok=%s)", card_id, choice[:60], ok)
+        if not ok:
+            raise HTTPException(status_code=404, detail=f"Frage {card_id} nicht offen (schon beantwortet?)")
+        invalidate_decisions_cache()
+        return {"status": "ok", "card_id": card_id, "choice": choice, "deleted": False,
+                "source_answered": True}
     if not (slug and card_id and choice):
         raise HTTPException(status_code=400, detail="board, card_id und choice nötig")
 
@@ -459,6 +475,68 @@ def status():
                 log.warning("automat/status: Worker-Datei %s unlesbar/kaputt: %s", f, e)
                 continue
     return {"auto_boards": auto, "workers": workers}
+
+
+# ── Geparkte Karten ("⏸️ Wartet (Automat blockiert)") ────────────────────────
+_PARKED_HINTS = ("wartet auf", "parkiert", "geparkt", "⏸")
+_blocked_cache = TTLCache(ttl_seconds=30)
+
+
+def _is_parked_col(col: dict) -> bool:
+    """Spalte, in die der Automat Karten nach wiederholten No-Ops parkt
+    (automat_lib._col_kind() == 'parked', PARK_COL_TITLE '⏸️ Wartet (Automat
+    blockiert)'). Diese Karten blockieren das Board NICHT (Orchestrator lässt sie
+    bewusst aus), ruhten aber bisher in keiner Übersicht sichtbar."""
+    t = (str(col.get("title", "")) + " " + str(col.get("id", ""))).lower()
+    return any(h in t for h in _PARKED_HINTS)
+
+
+def _compute_blocked() -> dict:
+    """Frischer Scan über alle nicht-pausierten/-archivierten Boards nach
+    geparkten Karten, gruppiert nach Board."""
+    manifest = _manifest.load()
+    slugs = [entry.get("id") for entry in manifest.get("boards", []) if entry.get("id")]
+    boards_by_slug = _boards.load_many(slugs, inject_claude_md=False)
+
+    out = []
+    total_cards = 0
+    for entry in manifest.get("boards", []):
+        slug = entry.get("id")
+        if not slug or entry.get("status") in ("pausiert", "archiviert"):
+            continue
+        board = boards_by_slug.get(slug)
+        if not board:
+            continue
+        cards = []
+        for col in board.get("columns", []):
+            if not _is_parked_col(col):
+                continue
+            for card in col.get("cards", []):
+                if card.get("deleted_at"):
+                    continue
+                cards.append({"id": card.get("id"), "title": card.get("title"), "column": col.get("title")})
+        if not cards:
+            continue
+        total_cards += len(cards)
+        out.append({
+            "board": slug,
+            "board_name": entry.get("name", slug),
+            "category": entry.get("category", ""),
+            "count": len(cards),
+            "cards": cards,
+        })
+    out.sort(key=lambda b: -b["count"])
+    return {"count_boards": len(out), "count_cards": total_cards, "boards": out}
+
+
+@router.get("/api/automat/blocked-cards")
+def blocked_cards():
+    """Vom Automaten geparkte Karten über sämtliche Boards, gruppiert nach Board.
+
+    Cached für 30 Sekunden (Single-Flight via TTLCache), gleiches Muster wie
+    /api/automat/decisions.
+    """
+    return _blocked_cache.get(_compute_blocked)
 
 
 # ── Drossel-Limits (GUI-Panel „⚙️ Drossel" in automat.html) ──────────────────

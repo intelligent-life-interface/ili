@@ -359,7 +359,6 @@
   // Gleiche Logik wie der Desktop-Kopf — im Browser-Terminal sind Pfade nicht klickbar,
   // hier ein Tap zur Doku (📄) oder der laufenden Web-App.
   const BOARD_LINK_DEFS = [
-    { key: 'webapp',      icon: '🌐', label: 'Web-App' },
     { key: 'claudemd',    icon: '📄', label: 'Doku' },
     { key: 'github',      icon: '🐙', label: 'GitHub' },
   ];

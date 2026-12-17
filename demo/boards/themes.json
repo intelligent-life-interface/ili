@@ -1,0 +1,14 @@
+{
+  "_hinweis": "Zentrale Themen→Farben-Config, gilt projektübergreifend für die Unterprojekt-Darstellung (Tabs, Liste, Rollup-Karten). Frei editierbar — wirkt sofort, kein Deploy/PATCH nötig (Farbe wird zur Renderzeit aufgelöst). Boards referenzieren ein Thema über das Manifest-Feld 'theme'.",
+  "themes": {
+    "ui-design":         {"label": "UI/Design",          "color": "#e64980", "emoji": "🎨"},
+    "frontend-logik":    {"label": "Frontend-Logik",     "color": "#f76707", "emoji": "🧩"},
+    "backend-api":       {"label": "Backend/API",        "color": "#1c7ed6", "emoji": "⚙️"},
+    "datenbank-daten":   {"label": "Datenbank/Daten",    "color": "#0ca678", "emoji": "🗃️"},
+    "automatisierung-ki":{"label": "Automatisierung/KI", "color": "#7048e8", "emoji": "🤖"},
+    "doku":              {"label": "Doku",               "color": "#74b816", "emoji": "📚"},
+    "security":          {"label": "Security",           "color": "#e03131", "emoji": "🔐"},
+    "hardware-netz":     {"label": "Hardware/Netz",      "color": "#0b7285", "emoji": "🔌"},
+    "sonstiges":         {"label": "Sonstiges",          "color": "#868e96", "emoji": "📦"}
+  }
+}

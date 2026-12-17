@@ -45,6 +45,11 @@ log = logging.getLogger("dashboard.services.ki_search")
 EMBED_MODEL = os.environ.get("KI_SEARCH_EMBED_MODEL", "bge-m3")       # multilingual
 RERANK_MODEL = os.environ.get("KI_SEARCH_MODEL", "gemma2:9b")        # fits VRAM
 
+# KI-Suche ist ab 02.10.2026 deaktiviert (Ollama-Ausstieg 16.08.2026 → keine
+# lokalen Embeddings mehr). Nur Tag-Index-Suche bleibt verfügbar.
+KI_SEARCH_ENABLED = os.environ.get("KI_SEARCH_ENABLED", "").strip().lower() in (
+    "1", "true", "yes", "on")
+
 # Rerank is OFF by default: the RTX 3070 (8 GB, Windows Ollama) keeps only ONE
 # model resident, so a query needs bge-m3 AND the rerank model, forcing two
 # model loads per call (~30 s vs. ~0.2 s embedding-only). Embedding-only already
@@ -215,6 +220,10 @@ def search_projects(query: str, projects: list) -> dict:
     query = (query or "").strip()
     cat = _compact(projects or [])
     model_label = f"{EMBED_MODEL}+{RERANK_MODEL}" if RERANK_ENABLED else EMBED_MODEL
+
+    if not KI_SEARCH_ENABLED:
+        return {"matches": [], "model": model_label, "note": "KI-Suche ist in dieser Instanz deaktiviert"}
+
     if not query:
         return {"matches": [], "model": model_label, "note": "leere Suchanfrage"}
     if not cat:

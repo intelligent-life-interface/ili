@@ -67,3 +67,45 @@ services:
     volumes:
       - ${DOCKER_SOCKET}:${DOCKER_SOCKET}
       - ${PROJECTS_HOST_DIR:-.}/projects:/projects:z
+
+  # log-collector: liest die Logs ALLER Container am Host-Daemon (ili selbst +
+  # Projekt-Container), auch spaeter gestartete (Docker-Events), und schreibt
+  # Fehlerbloecke in die logs-Tabelle → bugs.html zeigt alles auf einer Zeitachse.
+  # Ausnahme: api (schreibt seine Fehler schon selbst). Siehe docs/LOGGING.md.
+  log-collector:
+    # Gleiches Image wie api, anderer Befehl — kein eigenes Image (jedes Repo baut
+    # nur seine eigenen Images). Der Build-Block haelt Quelltext-Installationen konsistent,
+    # compose-dist.py entfernt ihn in den Registry-Kopien.
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: ghcr.io/intelligent-life-interface/ili:${ILI_VERSION:-latest}
+    container_name: ili-log-collector
+    restart: unless-stopped
+    command: ["python", "-m", "app.log_collector"]
+    environment:
+      DOCKER_HOST: "unix://${DOCKER_SOCKET}"
+      POSTGRES_HOST: "db"
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${POSTGRES_USER:-ili}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-CHANGE-ME}"
+      POSTGRES_DB: "${POSTGRES_DB:-ili}"
+      # Beim allerersten Start: so viele Stunden rueckwirkend einlesen.
+      LOG_COLLECTOR_BACKFILL_HOURS: "${LOG_COLLECTOR_BACKFILL_HOURS:-24}"
+      # Obergrenze gespeicherter Fehlerbloecke pro Container und Minute.
+      LOG_COLLECTOR_MAX_PER_MINUTE: "${LOG_COLLECTOR_MAX_PER_MINUTE:-30}"
+      # Zusaetzlich auszulassende Container-/Service-Namen, kommagetrennt.
+      LOG_COLLECTOR_SKIP: "${LOG_COLLECTOR_SKIP:-}"
+    volumes:
+      # Lesend genuegt nicht: die Docker-API kennt keinen Read-only-Socket. Der
+      # Collector ruft nur list/logs/events auf (app/log_collector/runner.py).
+      - ${DOCKER_SOCKET}:${DOCKER_SOCKET}
+    # Bewusst kein depends_on: db — der db-Dienst darf fehlen (docs/LOGGING.md),
+    # der Collector wartet selbst, bis die logs-Tabelle erreichbar ist.
+    healthcheck:
+      # "Up" sagt nichts — der Haupt-Loop beruehrt alle 10s eine Heartbeat-Datei.
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/log-collector.heartbeat')<120 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

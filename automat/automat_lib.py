@@ -218,6 +218,30 @@ def list_boards_all() -> list[dict]:
 # = aus der Übersicht ausgeblendet. Beides soll den Automaten stumm halten.
 PAUSED_STATUSES = {"pausiert", "archiviert"}
 
+# Automat-Owner pro Board (Kollisionsschutz Host ↔ privat-Instanz, Karte idea_7367f3cbfd).
+# Pro Board ist genau EINE Automat-Instanz zuständig. Die Zuordnung steht als Board-Tag
+# `automat:<instanz>` im Manifest. Fehlt der Tag, gehört das Board dem Host. Jede Instanz
+# (AUTOMAT_INSTANCE_ID, Default "host") arbeitet nur Boards ab, deren Owner sie selbst ist.
+OWNER_TAG_PREFIX = "automat:"
+DEFAULT_OWNER = "host"
+AUTOMAT_INSTANCE_ID = (os.getenv("AUTOMAT_INSTANCE_ID") or DEFAULT_OWNER).strip() or DEFAULT_OWNER
+
+
+def board_owner(board: dict) -> str:
+    """Automat-Owner eines Boards aus dem Tag `automat:<instanz>`, sonst DEFAULT_OWNER.
+
+    Mehrere Owner-Tags: der erste gewinnt, Log-Hinweis bei Konflikt (Diagnose, kein Abbruch)."""
+    owners = []
+    for tag in board.get("tags") or []:
+        if isinstance(tag, str) and tag.startswith(OWNER_TAG_PREFIX):
+            name = tag[len(OWNER_TAG_PREFIX):].strip()
+            if name:
+                owners.append(name)
+    if len(owners) > 1:
+        logger.warning("board_owner: Board %r hat mehrere Owner-Tags %s — nehme %r",
+                       board.get("id"), owners, owners[0])
+    return owners[0] if owners else DEFAULT_OWNER
+
 
 def auto_boards() -> list[dict]:
     """Nur die für den Automaten freigegebenen Boards (Manifest-Flag auto==true),
@@ -226,7 +250,9 @@ def auto_boards() -> list[dict]:
     Seit 16.08.2026 via list_boards_all(): der Default von GET /boards filtert
     Boards mit parent_ids weg — 21 Unterprojekte mit auto:true wurden dadurch nie
     bearbeitet. Ein Board wird zusätzlich übersprungen, wenn ein VORFAHR
-    pausiert/archiviert ist (Pause am Mutterprojekt stellt den ganzen Teilbaum ruhig)."""
+    pausiert/archiviert ist (Pause am Mutterprojekt stellt den ganzen Teilbaum ruhig).
+    Seit 03.10.2026: Boards eines anderen Owners (Tag `automat:<instanz>`) werden
+    übersprungen — sonst arbeiten Host- und Instanz-Automat dieselbe Karte doppelt ab."""
     boards = list_boards_all()
     by_id = {b.get("id"): b for b in boards}
     out = []
@@ -242,6 +268,12 @@ def auto_boards() -> list[dict]:
             logger.info("auto_boards: Board %r übersprungen (Vorfahr %r ist %s)",
                         b.get("id"), anc.get("id"), anc.get("status"))
             continue
+        owner = board_owner(b)
+        if owner != AUTOMAT_INSTANCE_ID:
+            logger.info("auto_boards: Board %r übersprungen (automat_owner=%r, ich=%r)",
+                        b.get("id"), owner, AUTOMAT_INSTANCE_ID)
+            continue
+        logger.debug("auto_boards: Board %r gehört mir (automat_owner=%r)", b.get("id"), owner)
         out.append(b)
     return out
 

@@ -203,6 +203,22 @@ write_map "$WS_SECRET"
 # Same re-resolution problem and the same $RESOLVER detected in step 2 above —
 # reused here instead of re-detected so both upstreams agree, and no second
 # `resolver` directive gets emitted (nginx rejects a context with two of them).
+#
+# Both branches already forward the original query string (?arg=<board>), just by
+# different mechanisms — nginx passes the *unmodified* client request URI whenever
+# proxy_pass has no URI part of its own (verified empirically with nginx:alpine,
+# see card_c2ed8766 review 2026-10-22): a bare "proxy_pass http://host:port;" with
+# nothing after the port already includes the query string. The resolver branch
+# below only needs the explicit "$request_uri" because switching the target to a
+# variable ($ili_term_upstream) disables that automatic passthrough.
+#
+# A 2026-10-23 commit added "$request_uri" to the no-resolver branch too, believing
+# the query string was lost there. It was not — and since that branch's host is a
+# plain hostname (not an nginx variable), adding ANY nginx variable to proxy_pass
+# turns the whole target into a per-request expression, which made nginx require a
+# `resolver` directive it deliberately does not have here (that's the whole point
+# of this branch, see the comment at TERMINAL_RESOLVABLE above) — a live config
+# would 502 every request with "no resolver defined to resolve <host>". Reverted.
 if [ -n "$RESOLVER" ]; then
     UPSTREAM_LINE="set \$ili_term_upstream \"http://${TERMINAL_HOST}:${TERMINAL_PORT}\";
     proxy_pass \$ili_term_upstream\$request_uri;"
@@ -273,6 +289,9 @@ location ^~ /projterm/ {
     add_header Set-Cookie "ili_term=${WS_SECRET}; Path=/projterm; HttpOnly; SameSite=Strict";
     add_header Cache-Control "no-store";
 
+    # ttyd uses ?arg=<board> to pass the board slug to the ili-term wrapper script —
+    # UPSTREAM_LINE (set above) forwards the query string in both branches, see the
+    # comment there for how each one does it.
     ${UPSTREAM_LINE}
     proxy_http_version 1.1;
     proxy_set_header Host \$host;

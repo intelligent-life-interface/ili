@@ -38,6 +38,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Every release run (tag push or workflow_dispatch) waits for the operator's approval
+    # in the 'release' environment (required reviewer) - automats share the account token.
+    environment: release
     steps:
       - name: Checkout
         uses: actions/checkout@v4

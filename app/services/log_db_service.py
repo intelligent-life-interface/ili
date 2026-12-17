@@ -28,8 +28,20 @@ CREATE TABLE IF NOT EXISTS logs (
     message TEXT NOT NULL,
     context TEXT
 );
+-- 0.2.3: rows from the log-collector (container stdout) next to api's own rows.
+-- ADD COLUMN IF NOT EXISTS upgrades 0.2.2 tables in place.
+ALTER TABLE logs ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'api';
 CREATE INDEX IF NOT EXISTS logs_ts_idx ON logs (ts DESC);
 CREATE INDEX IF NOT EXISTS logs_level_idx ON logs (level);
+CREATE INDEX IF NOT EXISTS logs_source_service_ts_idx ON logs (source, service, ts DESC);
+-- log-collector: last log line READ per container (not the last error), so a
+-- restart resumes exactly there. Podman timestamps have second precision only,
+-- max(logs.ts) of a block start would re-read the rest of a traceback.
+CREATE TABLE IF NOT EXISTS log_collector_cursor (
+    service TEXT PRIMARY KEY,
+    last_ts TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 # Circuit breaker: after a failed connection attempt, skip further attempts for
@@ -122,6 +134,7 @@ def ensure_schema() -> bool:
         _schema_ready = True
         return True
     except Exception as e:
+        log.debug("logs-Tabelle: ensure_schema fehlgeschlagen (%s)", e)
         if _schema_ready:
             log.warning("logs-Tabelle nicht mehr erreichbar (%s) — fällt auf stdout zurück", e)
         _schema_ready = False
@@ -129,9 +142,14 @@ def ensure_schema() -> bool:
         return False
 
 
-def write(level: str, service: str, message: str, context: str = "") -> None:
+def write(level: str, service: str, message: str, context: str = "",
+          ts: str | None = None, source: str = "api") -> None:
     """Insert one log row. No-op (not an error) whenever the DB is not ready —
-    the caller is a logging.Handler and must never see an exception from here."""
+    the caller is a logging.Handler and must never see an exception from here.
+
+    `ts` is the event time (ISO 8601) when the caller knows it — the
+    log-collector passes the container's own timestamp so bugs.html orders
+    events by when they happened, not by when they were ingested."""
     if not is_available():
         return
     try:
@@ -141,8 +159,9 @@ def write(level: str, service: str, message: str, context: str = "") -> None:
         with conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO logs (level, service, message, context) VALUES (%s, %s, %s, %s)",
-                    (level, service[:200], message[:4000], (context or "")[:8000]),
+                    "INSERT INTO logs (ts, level, service, message, context, source) "
+                    "VALUES (COALESCE(%s::timestamptz, now()), %s, %s, %s, %s, %s)",
+                    (ts, level, service[:200], message[:4000], (context or "")[:8000], source[:50]),
                 )
     except Exception as e:
         # log.debug ONLY: this module is reached from a logging.Handler attached to
@@ -161,7 +180,8 @@ def query(level: str = "", since_hours: int = 720, q: str = "", limit: int = 200
         return []
     since_hours = max(1, min(since_hours, 24 * 90))
     limit = max(1, min(limit, 1000))
-    sql = "SELECT id, ts, level, service, message, context FROM logs WHERE ts >= now() - (%s || ' hours')::interval"
+    sql = ("SELECT id, ts, level, service, message, context, source FROM logs "
+           "WHERE ts >= now() - (%s || ' hours')::interval")
     params: list[Any] = [str(since_hours)]
     if level in ("ERROR", "WARNING"):
         sql += " AND level = %s"
@@ -185,6 +205,47 @@ def query(level: str = "", since_hours: int = 720, q: str = "", limit: int = 200
         log.debug("logs-Tabelle: SELECT fehlgeschlagen (%s)", e)
         _mark_failure()
         return []
+
+
+def get_cursor(service: str) -> str | None:
+    """Timestamp (as the container runtime printed it) of the last log line the
+    log-collector read for this container, or None on first contact.
+
+    Without it every collector restart would re-ingest the backlog as duplicates."""
+    if not is_available():
+        return None
+    try:
+        conn = _connect()
+        if conn is None:
+            return None
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT last_ts FROM log_collector_cursor WHERE service = %s", (service,))
+                row = cur.fetchone()
+        return row[0] if row else None
+    except Exception as e:
+        log.debug("log_collector_cursor: SELECT fehlgeschlagen (%s)", e)
+        _mark_failure()
+        return None
+
+
+def set_cursor(service: str, last_ts: str) -> None:
+    if not is_available():
+        return
+    try:
+        conn = _connect()
+        if conn is None:
+            return
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO log_collector_cursor (service, last_ts) VALUES (%s, %s) "
+                    "ON CONFLICT (service) DO UPDATE SET last_ts = EXCLUDED.last_ts, updated_at = now()",
+                    (service[:200], last_ts),
+                )
+    except Exception as e:
+        log.debug("log_collector_cursor: UPSERT fehlgeschlagen (%s)", e)
+        _mark_failure()
 
 
 def cleanup_old() -> int:

@@ -1,9 +1,53 @@
 // project-subprojects.js — Teil von project.js (aufgeteilt 2026-07-24, Kanban arch_6cb5b87e65).
 // Unterprojekte, Board-Picker, Tab-Umschaltung, Rollup
 // Klassik-Script, gemeinsamer globaler Scope mit den uebrigen project-*.js — Ladereihenfolge in project.html beachten.
+
+// ── Zentrale Themen→Farben-Config (boards/themes.json via GET /themes) ─────────
+// Projektübergreifend: gleiches Thema = gleiche Farbe in ALLEN Eltern-Ansichten
+// (Tabs, Unterprojekt-Liste, Rollup, eingeblendete Sub-Karten). Farbe wird zur
+// Renderzeit aufgelöst — nie ins color-Feld der Boards materialisiert.
+let themesData = null;
+
+async function ensureThemes() {
+    if (themesData !== null) return;
+    try {
+        const d = await API.get('/themes');
+        themesData = (d && d.themes) || {};
+        console.log('[Project] Themen geladen:', Object.keys(themesData).length);
+    } catch (e) {
+        console.warn('[Project] /themes Fehler:', e.message);
+        themesData = {};
+    }
+    // renderProjectHead() laeuft moeglicherweise schon VOR diesem Await fertig
+    // (aus loadBoard(), noch mit themesData=null) und wird sonst nie erneut
+    // getriggert, wenn /themes zufaellig als letzte der parallelen Requests
+    // zurueckkommt -> ph-theme-select bleibt dauerhaft leer.
+    if (typeof renderProjectHead === 'function') renderProjectHead();
+}
+
+// Themen-Meta {label,color,emoji} eines Manifest-Eintrags, oder null.
+function themeMetaFor(entry) {
+    if (!entry || !entry.theme || !themesData) return null;
+    return themesData[entry.theme] || null;
+}
+
+// Anzeige-Farbe für Unterprojekt-Darstellungen: Themen-Farbe, Fallback Board-color.
+function themeColorFor(entry) {
+    const t = themeMetaFor(entry);
+    return (t && t.color) || (entry && entry.color) || null;
+}
+
+// Manifest-Eintrag zu einer Board-ID (aus den bereits geladenen Caches, kein Request).
+function boardMetaById(id) {
+    let hit = (subprojectsData || []).find(b => b.id === id);
+    if (!hit && Array.isArray(allBoardsCache)) hit = allBoardsCache.find(b => b.id === id);
+    return hit || null;
+}
+
 async function loadSubprojects() {
     console.log('[Project] loadSubprojects() parent=' + BOARD_ID);
     try {
+        await ensureThemes();
         const data = await API.get('/boards?parent=' + encodeURIComponent(BOARD_ID) + '&t=' + Date.now());
         subprojectsData = Array.isArray(data) ? data : (data.boards || []);
         console.log('[Project] Unterprojekte geladen:', subprojectsData.length);
@@ -64,7 +108,7 @@ function renderSubprojects() {
 
         const iconEl = document.createElement('div');
         iconEl.className = 'sub-item-icon';
-        iconEl.style.background = sub.color || '#2d3748';
+        iconEl.style.background = themeColorFor(sub) || '#2d3748';
         iconEl.textContent = sub.icon || '📋';
         item.appendChild(iconEl);
 
@@ -77,6 +121,16 @@ function renderSubprojects() {
             nameEl.appendChild(badge);
         }
         nameEl.appendChild(document.createTextNode(sub.name));
+        const tMeta = themeMetaFor(sub);
+        if (tMeta) {
+            const chip = document.createElement('span');
+            chip.className = 'sub-theme-chip';
+            chip.style.borderColor = tMeta.color;
+            chip.style.color = tMeta.color;
+            chip.textContent = (tMeta.emoji ? tMeta.emoji + ' ' : '') + tMeta.label;
+            chip.title = 'Thema (projektübergreifende Farbe): ' + tMeta.label;
+            nameEl.appendChild(chip);
+        }
         item.appendChild(nameEl);
 
         const actEl = document.createElement('div');
@@ -89,17 +143,17 @@ function renderSubprojects() {
         openBtn.onclick = e => { e.stopPropagation(); window.location.href = '/project.html?id=' + sub.id; };
 
         // 🔗 Direktlink ins Unterprojekt: lädt dessen Links erst beim Klick (spart N Requests),
-        // öffnet Web-App, sonst Code-Ordner, sonst CLAUDE.md.
+        // öffnet CLAUDE.md, sonst GitHub.
         const linkBtn = document.createElement('button');
         linkBtn.className = 'sub-btn';
-        linkBtn.title = 'Unterprojekt öffnen (Web-App / Dateien)';
+        linkBtn.title = 'Unterprojekt öffnen (Doku / GitHub)';
         linkBtn.textContent = '🔗';
         linkBtn.onclick = async e => {
             e.stopPropagation();
             try {
                 const d = await API.get('/api/project-links?id=' + encodeURIComponent(sub.id));
                 const l = (d && d.links) || {};
-                const target = l.webapp || l.claudemd || l.github;
+                const target = l.claudemd || l.github;
                 if (target) window.open(target, '_blank', 'noopener');
                 else alert('Kein Direktlink für „' + sub.name + '" gefunden.');
             } catch(err) {
@@ -493,6 +547,14 @@ function renderRollup() {
             bname.className = 'rollup-card-board';
             bname.textContent = c._board_name || '';
             row.appendChild(bname);
+
+            // Themen-Farbe des Herkunfts-Boards (projektübergreifend konsistent mit Tabs/Liste)
+            const meta = boardMetaById(c._board_id);
+            const tColor = meta ? themeColorFor(meta) : null;
+            if (tColor) {
+                row.style.borderLeft = '3px solid ' + tColor;
+                bname.style.color = tColor;
+            }
 
             bodyEl.appendChild(row);
         });

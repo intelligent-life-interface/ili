@@ -1,7 +1,7 @@
 """Service: Direktlinks zum (Unter-)Projekt für die Projekt-Ansicht.
 
 Liefert pro Board die Sprung-Ziele für den Kopf von project.html:
-  * webapp   — laufende Web-App (<sub>.intranet.DOMAIN), gemappt über web-adressen.json
+  * services — Eintrag des Dienstes auf der Service-/Web-Adressen-Übersicht
   * github   — git remote origin (falls vorhanden), normalisiert auf eine https-URL
   * claudemd — die zum Arbeitsordner passende CLAUDE.md (gerenderte Ansicht, siehe project_files)
 
@@ -17,7 +17,6 @@ lassen sich stattdessen über das 🗂 Datei-Panel (app.services.project_files) 
 """
 import json
 import logging
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -29,8 +28,6 @@ from app.storage.manifest_repository import ManifestRepository
 log = logging.getLogger("dashboard.services.project_links")
 
 WEB_ADRESSEN_JSON = Path(__file__).resolve().parents[2] / "html" / "web-adressen.json"
-_DOMAIN = os.environ.get("DASHBOARD_DOMAIN", "yourdomain.example")
-INTRANET_TPL = f"https://{{sub}}.intranet.{_DOMAIN}"
 
 
 _UMLAUTE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
@@ -127,7 +124,7 @@ def _match_sub(slug: str, work_dir: Path | None, sub_map: dict[str, str]) -> str
 def build_links(slug: str) -> dict:
     """Alle Direktlinks für ein Board/(Unter-)Projekt zusammenstellen.
 
-    Rückgabe: {board_id, work_dir, links:{webapp, services, github, claudemd}} —
+    Rückgabe: {board_id, work_dir, links:{services, github, claudemd}} —
     nicht ermittelbare Ziele sind None (Frontend blendet sie aus). Code-/Datenordner
     laufen NICHT mehr über einen Filebrowser-Link (das Paket bringt keinen mit),
     sondern über das 🗂 Datei-Panel (GET /api/project-files, app.services.project_files) —
@@ -141,7 +138,6 @@ def build_links(slug: str) -> dict:
     sub_map = _load_sub_map()
     sub = _match_sub(slug, work_dir, sub_map)
     links: dict[str, str | None] = {
-        "webapp": INTRANET_TPL.format(sub=sub) if sub else None,
         # Eintrag des Dienstes auf der Service-/Web-Adressen-Übersicht (Projekt → Service)
         "services": f"/services.html#svc-{sub}" if sub else None,
         "github": None,

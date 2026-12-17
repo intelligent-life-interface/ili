@@ -95,6 +95,54 @@ async function initUpdateBanner() {
       meta.appendChild(link);
     }
 
+    // "Jetzt updaten" Button (if systemd timer is installed)
+    const updateBtn = document.createElement('button');
+    updateBtn.className = 'update-banner__now-btn';
+    updateBtn.innerHTML = window.t
+      ? window.t('update.banner.now', '⚡ Jetzt updaten')
+      : '⚡ Jetzt updaten';
+    updateBtn.title = window.t
+      ? window.t('update.banner.now_title', 'Startet das Update sofort (systemd timer erforderlich)')
+      : 'Startet das Update sofort (systemd timer erforderlich)';
+
+    updateBtn.addEventListener('click', async () => {
+      const originalText = updateBtn.innerHTML;
+      updateBtn.disabled = true;
+      updateBtn.innerHTML = window.t
+        ? window.t('update.banner.updating', '⏳ Wird aktualisiert...')
+        : '⏳ Wird aktualisiert...';
+
+      try {
+        const resp = await fetch('/api/update/request', { method: 'POST' });
+        if (resp.ok) {
+          const data = await resp.json();
+          updateBtn.innerHTML = window.t
+            ? window.t('update.banner.update_requested', '✓ Anfrage gesendet')
+            : '✓ Anfrage gesendet';
+          console.log('[UpdateBanner] Update requested:', data);
+          setTimeout(() => {
+            updateBtn.innerHTML = originalText;
+            updateBtn.disabled = false;
+          }, 3000);
+        } else {
+          const error = await resp.json();
+          updateBtn.innerHTML = '✗ Fehler';
+          console.error('[UpdateBanner] Update request failed:', error);
+          setTimeout(() => {
+            updateBtn.innerHTML = originalText;
+            updateBtn.disabled = false;
+          }, 3000);
+        }
+      } catch (err) {
+        updateBtn.innerHTML = '✗ Fehler';
+        console.error('[UpdateBanner] Update request error:', err);
+        setTimeout(() => {
+          updateBtn.innerHTML = originalText;
+          updateBtn.disabled = false;
+        }, 3000);
+      }
+    });
+
     // Instructions: copy ili-update.sh
     const instructions = document.createElement('div');
     instructions.className = 'update-banner__instructions';
@@ -169,6 +217,7 @@ async function initUpdateBanner() {
     banner.appendChild(title);
     banner.appendChild(subtitle);
     banner.appendChild(meta);
+    banner.appendChild(updateBtn);
     banner.appendChild(instructions);
     banner.appendChild(closeBtn);
 

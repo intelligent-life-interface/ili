@@ -49,6 +49,11 @@
     <button id="bugs-btn-age-720" data-i18n="bugs.age.720" class="filter-btn"        data-age="720"  onclick="setAge('720',this)">30 Tage</button>
     <button id="bugs-btn-age-all" data-i18n="bugs.age.all" class="filter-btn active" data-age="all"  onclick="setAge('all',this)">alle</button>
   </div>
+  <div class="filter-group">
+    <span class="filter-group-label" data-i18n="bugs.sort.label">Ansicht</span>
+    <button id="bugs-btn-sort-count" data-i18n="bugs.sort.count" class="filter-btn active" data-sort="count" onclick="setSort('count',this)">Häufigkeit</button>
+    <button id="bugs-btn-sort-time" data-i18n="bugs.sort.time" class="filter-btn"        data-sort="time"  onclick="setSort('time',this)">🕒 Zeitachse</button>
+  </div>
   <input type="search" id="search-input" placeholder="Suchen…" oninput="renderBugs()">
   <button class="primary" id="scan-btn" onclick="scan()" style="font-size:0.78rem;padding:5px 12px">🔍 neu scannen</button>
   <span class="visible-count" id="visible-count"></span>

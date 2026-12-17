@@ -47,11 +47,11 @@ environment variable. If ili runs on the **same machine** as your client,
 point it at the host from inside the container:
 
 - **Docker Desktop** (macOS/Windows) and recent **Docker Engine** (Linux, with
-  `--add-host=host.docker.internal:host-gateway`): `http://host.docker.internal:8798`
-- **Podman** (rootless): `http://host.containers.internal:8798` — resolves
+  `--add-host=host.docker.internal:host-gateway`): `http://<host-alias>:8798`
+- **Podman** (rootless): `http://<host-alias>:8798` — resolves
   automatically, no extra flag needed.
 - **ili running elsewhere on your LAN**: use that machine's address, e.g.
-  `http://192.168.1.50:8798` or `http://ili.local:8798`.
+  `http://<dashboard-ip>:8798` or `http://<hostname>.local:8798`.
 
 ### Claude Desktop
 
@@ -65,7 +65,7 @@ add an entry under `mcpServers`:
       "command": "docker",
       "args": [
         "run", "--rm", "-i",
-        "-e", "DASHBOARD_URL=http://host.docker.internal:8798",
+        "-e", "DASHBOARD_URL=http://<host-alias>:8798",
         "ghcr.io/intelligent-life-interface/ili-mcp:latest"
       ]
     }
@@ -74,7 +74,7 @@ add an entry under `mcpServers`:
 ```
 
 Podman users: replace `docker` with `podman` and the env value with
-`http://host.containers.internal:8798`. Restart Claude Desktop afterwards.
+`http://<host-alias>:8798`. Restart Claude Desktop afterwards.
 
 ### Claude Code (CLI)
 
@@ -84,7 +84,7 @@ own `-e` flag instead:
 
 ```bash
 claude mcp add ili-kanban \
-  -- docker run --rm -i -e DASHBOARD_URL=http://host.docker.internal:8798 \
+  -- docker run --rm -i -e DASHBOARD_URL=http://<host-alias>:8798 \
   ghcr.io/intelligent-life-interface/ili-mcp:latest
 ```
 
@@ -126,7 +126,7 @@ running.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Connection error: Connection refused` | `DASHBOARD_URL` still points at `127.0.0.1` (the container itself, not your host) | Set `DASHBOARD_URL` explicitly — see "Configuring your MCP client" above |
-| `Connection error: Name or service not known` | Wrong host alias for your container engine (mixed up `host.docker.internal` / `host.containers.internal`) | Match the alias to your engine, see table above |
+| `Connection error: Name or service not known` | Wrong host alias for your container engine | Match the alias to your engine, see table above |
 | `HTTP 404: Board '...' nicht gefunden` | Wrong `board_id` | Call `list_boards` first to get valid IDs |
 | Tool call returns `Missing parameter: ...` even though you passed it | Old image built before the `arguments`-field fix | Rebuild/pull the latest image |
 | Nothing happens, client shows no tools | `DASHBOARD_URL` unreachable, or ili dashboard container down | Check `docker logs`/`podman logs` on the ili `api` container |

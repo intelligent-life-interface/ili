@@ -45,6 +45,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Every release run (tag push or workflow_dispatch) waits for the operator's approval
+    # in the 'release' environment (required reviewer) - automats share the account token.
+    environment: release
     strategy:
       fail-fast: false
       matrix:
@@ -52,12 +55,15 @@ jobs:
           - name: api
             suffix: ""
             file: Containerfile
+            description: "ili API (FastAPI) - self-hosted Kanban as memory for AI-assisted development. Setup: see QUICKSTART.md in the repository"
           - name: web
             suffix: "-web"
             file: Containerfile.web
+            description: "ili web frontend (nginx) - serves the Kanban dashboard and proxies /api to the ili API container"
           - name: terminal
             suffix: "-terminal"
             file: deploy/Containerfile.terminal
+            description: "ili project terminal (ttyd, tmux, Claude CLI, bridge) - optional browser terminal per board for the ili Kanban dashboard"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -98,6 +104,14 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.licenses=AGPL-3.0
+            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.documentation=https://github.com/${{ github.repository }}/blob/main/QUICKSTART.md
+        env:
+          # The GitHub package page reads the description from the manifest INDEX of a
+          # multi-arch image, not from the per-arch config labels (found 2026-11-04:
+          # all three packages showed no description). Emit the labels as annotations
+          # on both levels and pass them to the build below.
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
 
       - name: Build and push ${{ matrix.name }}
         uses: docker/build-push-action@v6
@@ -108,6 +122,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           # Build metadata for /api/version. Only the api Containerfile consumes
           # these ARGs; web and terminal ignore them. Without this the API reported
           # commit and build_date as "unknown" for every release, although the very

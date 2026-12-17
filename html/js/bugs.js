@@ -6,6 +6,7 @@ let allBugs = [];
 let activeLevel  = 'all';   // all | error | warning
 let activeSource = 'all';   // all | kanban | log
 let activeAge    = 'all';   // all | "3" | "24" | "168" | "720" (Stunden)
+let activeSort   = 'count'; // count (gruppiert nach Häufigkeit) | time (Zeitachse, ungruppiert)
 let bugModel = 'qwen2.5-coder:latest';
 
 async function loadBugModel() {
@@ -137,6 +138,7 @@ function _setActiveInGroup(btn) {
 function setLevel(level, btn)   { activeLevel  = level;  _setActiveInGroup(btn); renderBugs(); }
 function setSource(source, btn) { activeSource = source; _setActiveInGroup(btn); renderBugs(); }
 function setAge(age, btn)       { activeAge    = age;    _setActiveInGroup(btn); renderBugs(); }
+function setSort(sort, btn)     { activeSort   = sort;   _setActiveInGroup(btn); renderBugs(); }
 
 // Parst "2026-05-23 00:42:38" / "2026-05-23T00:42:38" / "2026-05-23 00:42" → ms epoch, oder NaN.
 function _parseBugTs(ts) {
@@ -174,6 +176,15 @@ function renderBugs() {
   const cnt = document.getElementById('visible-count');
   if (cnt) cnt.textContent = `${bugs.length} / ${allBugs.length} sichtbar`;
 
+  if (activeSort === 'time') {
+    // Zeitachse: jedes Ereignis einzeln, alle Quellen gemischt, neueste zuerst —
+    // so werden Folgefehler über Container hinweg sichtbar (log-collector, docs/LOGGING.md).
+    bugs = [...bugs].sort((a, b) => {
+      const ta = _parseBugTs(a.ts), tb = _parseBugTs(b.ts);
+      return (Number.isNaN(tb) ? -Infinity : tb) - (Number.isNaN(ta) ? -Infinity : ta);
+    });
+    console.debug(`[bugs] Zeitachse: ${bugs.length} Einträge`);
+  } else {
   // Dedupe: gleiche Bugs gruppieren (Service + Headline ohne Timestamps/IDs).
   // Kanban-Bugs werden NIE dedupliziert (jede Karte ist ein eigener Eintrag).
   const groups = new Map();
@@ -197,6 +208,7 @@ function renderBugs() {
   }
   // Kanban zuerst (immer oben), dann Log-Bugs nach Häufigkeit
   bugs = [...kanbanBugs, ...Array.from(groups.values()).sort((a, b) => b.count - a.count)];
+  }
 
   if (!bugs.length) {
     main.innerHTML = '<div class="empty">Keine Einträge gefunden.</div>';

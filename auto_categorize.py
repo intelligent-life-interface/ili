@@ -40,7 +40,7 @@ _HEURISTIC = [
     # Server-/Container-Software & generelle Homeserver-Infra (kein Hardware-Projekt!) — NICHT Technik.
     ("infrastruktur",  ("server", "container", "infra", "docker", "podman", "n8n", "grafana",
                         "influx", "automation", "rpa", "webui", "workflow", "log", "bug", "scanner",
-                        "paperless", "wiki", "webapp", "routing", "vpn", "netzwerk", "wlan", "modbus",
+                        "paperless", "wiki", "routing", "vpn", "netzwerk", "wlan", "modbus",
                         "mqtt", "zigbee", "signal", "whatsapp", "bot", "cloudbeaver", "backup", "nas",
                         "homeassistant", "home-assistant", "git-auto")),
     # Technik = NUR Hardware-Projekte (kein KI/Dashboard/reine Software, s. CLAUDE.md-Vorgabe 09.07.2026).

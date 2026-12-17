@@ -126,6 +126,50 @@ services:
       retries: 3
       start_period: 5s
 
+  # log-collector: liest die Logs aller Projekt-Container IN der Sandbox, auch
+  # spaeter gestartete (Docker-Events), und schreibt Fehlerbloecke in die
+  # logs-Tabelle. ili's eigene Dienste (web, db, terminal) laufen am aeusseren
+  # Daemon und sind von hier aus nicht sichtbar — siehe docs/LOGGING.md.
+  log-collector:
+    # Gleiches Image wie api, anderer Befehl — kein eigenes Image (jedes Repo baut
+    # nur seine eigenen Images). Der Build-Block haelt Quelltext-Installationen konsistent,
+    # compose-dist.py entfernt ihn in den Registry-Kopien.
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: ghcr.io/intelligent-life-interface/ili:${ILI_VERSION:-latest}
+    container_name: ili-log-collector
+    restart: unless-stopped
+    command: ["python", "-m", "app.log_collector"]
+    environment:
+      DOCKER_HOST: "tcp://sandbox:2376"
+      DOCKER_CERT_PATH: "/docker-certs/client"
+      DOCKER_TLS_VERIFY: "1"
+      POSTGRES_HOST: "db"
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: "${POSTGRES_USER:-ili}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-CHANGE-ME}"
+      POSTGRES_DB: "${POSTGRES_DB:-ili}"
+      # Beim allerersten Start: so viele Stunden rueckwirkend einlesen.
+      LOG_COLLECTOR_BACKFILL_HOURS: "${LOG_COLLECTOR_BACKFILL_HOURS:-24}"
+      # Obergrenze gespeicherter Fehlerbloecke pro Container und Minute.
+      LOG_COLLECTOR_MAX_PER_MINUTE: "${LOG_COLLECTOR_MAX_PER_MINUTE:-30}"
+      # Zusaetzlich auszulassende Container-/Service-Namen, kommagetrennt.
+      LOG_COLLECTOR_SKIP: "${LOG_COLLECTOR_SKIP:-}"
+    volumes:
+      - docker-certs:/docker-certs:ro
+    # Bewusst kein depends_on: db — der db-Dienst darf fehlen (docs/LOGGING.md),
+    # der Collector wartet selbst, bis die logs-Tabelle erreichbar ist.
+    depends_on:
+      - sandbox
+    healthcheck:
+      # "Up" sagt nichts — der Haupt-Loop beruehrt alle 10s eine Heartbeat-Datei.
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/log-collector.heartbeat')<120 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 volumes:
   docker-certs:
   sandbox-docker:

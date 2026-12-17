@@ -6,12 +6,14 @@ board_templates() -> dict  # board_templates.json (via template_loader)
 ai_config()      -> dict   # ai_config.json (via config_handler)
 categories()     -> dict   # {"categories": CATEGORIES}
 statuses()       -> dict   # {"statuses": STATUSES}
+themes()         -> dict   # {"themes": {...}} aus boards/themes.json (Themen→Farben, projektübergreifend)
 ollama_models()  -> dict   # OpenWebUI-Format {data: [{id, name, size}]} — leere Liste bei Fehler
 """
+import json
 import logging
 
 from config_handler import _load_ai_config, _save_ai_config
-from constants import CATEGORIES, STATUSES, TEMPLATES_FILE
+from constants import CATEGORIES, STATUSES, TEMPLATES_FILE, THEMES_FILE
 from template_loader import _load_templates
 from app.services import ollama_client
 from app.storage.atomic_write import write_json_atomic
@@ -34,6 +36,27 @@ def categories() -> dict:
 
 def statuses() -> dict:
     return {"statuses": STATUSES}
+
+
+def themes() -> dict:
+    """Zentrale Themen→Farben-Config (boards/themes.json), projektübergreifend.
+
+    Farbe wird immer zur Renderzeit aus dieser Config aufgelöst — nie in Board-
+    `color`-Feldern materialisiert, damit eine Config-Änderung sofort überall wirkt.
+    Fehlende/kaputte Datei → leere Map (Frontend fällt auf `sub.color` zurück).
+    """
+    try:
+        with open(THEMES_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        result = data.get("themes", {})
+        log.debug("themes.json geladen: %d Themen", len(result))
+        return {"themes": result}
+    except FileNotFoundError:
+        log.warning("themes.json fehlt (%s) — leere Themen-Map", THEMES_FILE)
+        return {"themes": {}}
+    except Exception as e:
+        log.error("themes.json unlesbar (%s): %s — leere Themen-Map", THEMES_FILE, e)
+        return {"themes": {}}
 
 
 def save_templates(data: dict) -> int:

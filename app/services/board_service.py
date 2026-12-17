@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from constants import AUTOMAT_MODELS, AUTOMAT_PRIORITIES, CATEGORIES
 
 from app.schemas.board import Board
-from app.services import project_ports_service
+from app.services import goal_service, project_ports_service
 from app.storage.board_repository import BoardRepository, default_board_data
 from app.storage.manifest_repository import ManifestRepository
 
@@ -197,12 +197,41 @@ def patch_board(board_id: str, data: dict) -> dict:
         #        günstiger, echtes API-Guthaben) einen Text-VORSCHLAG an der Karte —
         #        parallel zum Abo, kein Datei-Editieren. Master-Schalter `batch_enabled`
         #        + Gruppen-Kostenlimit in ~/containers/kanban-automat/batch.py / batch_gate.py.
+        # theme: Themen-Slug aus boards/themes.json (zentrale Themen→Farben-Config,
+        #        projektübergreifend). Die Farbe wird zur Renderzeit aufgelöst, NIE in
+        #        `color` kopiert. theme_src ("manual"/"auto") schützt Handwahl vor
+        #        Überschreiben durch den Bulk-Zuordner (assign_themes.py).
+        # goal/goal_criteria/goal_obstacle: Projektziel (OKR-light), Erfolgskriterien,
+        #        Hindernis — vom Nutzer gesetzt oder KI-vorgeschlagen (goal_src "manual"/
+        #        "ai"). goal_updated/goal_src_hash: Diagnose/Idempotenz wie description_*.
+        #        goal_importance/goal_criteria[i].importance: Nutzer-Priorisierung,
+        #        nie von der KI überschrieben (goal_service.normalize_goal_field).
         for field in ("name", "description", "color", "icon", "description_updated",
                       "description_src_hash",
                       "tags", "child_order", "category", "last_activity", "code_dir",
                       "eisenhower", "auto", "archived", "status", "test_first", "model",
-                      "fable_optimize", "automat_priority", "automat_batch"):
+                      "fable_optimize", "automat_priority", "automat_batch",
+                      "theme", "theme_src",
+                      "goal", "goal_criteria", "goal_src", "goal_updated", "goal_src_hash",
+                      "goal_obstacle", "goal_importance"):
             if field in data:
+                if field in ("goal_importance", "goal_criteria"):
+                    action, data[field] = goal_service.normalize_goal_field(board_id, field, data[field])
+                    if action == "pop":
+                        entry.pop(field, None)
+                    if action != "set":
+                        continue
+                if field == "theme":
+                    val = data[field]
+                    if not val:
+                        entry.pop("theme", None)
+                        entry.pop("theme_src", None)
+                        log.debug("Board '%s' theme entfernt", board_id)
+                        continue
+                    from app.services import config_service
+                    if val not in config_service.themes().get("themes", {}):
+                        log.warning("Board '%s': unbekanntes Theme %r ignoriert", board_id, val)
+                        continue
                 if field == "test_first" and data[field] is None:
                     entry.pop("test_first", None)   # zurück auf "erbt vom Mutterprojekt"
                     log.debug("Board '%s' test_first entfernt (erbt)", board_id)

@@ -38,14 +38,19 @@
   .card .title { font-weight: 600; font-size: 1.02rem; }
   .badge { font-size: .72rem; padding: 2px 8px; border-radius: 20px; background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
   .badge.kind { color: var(--purple); }
-  .ctx { margin-top: 8px; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .8rem;
+  .badge.stale { color: var(--orange); border-color: var(--orange); }
+  .ctx-wrapper { margin-top: 8px; display: flex; gap: 8px; align-items: flex-start; }
+  .ctx-toggle { flex-shrink: 0; padding: 4px 8px; font-size: .85rem; margin-top: 2px; }
+  .ctx-toggle.expanded::before { content: "⬆"; position: absolute; margin-left: -1.5em; }
+  .ctx { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .8rem;
          color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
-         padding: 8px 10px; max-height: 160px; overflow: auto; }
+         padding: 8px 10px; max-height: 160px; overflow: hidden; transition: max-height 0.3s ease-out; flex: 1; }
+  .ctx.expanded { max-height: none; overflow: auto; }
   .question { margin-top: 8px; font-size: .95rem; }
   .answer { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .answer input[type=text] { flex: 1 1 220px; min-width: 160px; padding: 8px 10px; border-radius: 8px;
-         border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: .9rem;
-         white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
+  .answer input[type=text], .answer textarea { flex: 1 1 220px; min-width: 160px; padding: 8px 10px; border-radius: 8px;
+         border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: .9rem; }
+  .answer textarea { font-family: inherit; line-height: 1.4; resize: vertical; min-height: 38px; max-height: 200px; }
   button.btn, a.btn { text-decoration: none; padding: 7px 14px; border-radius: 8px; font-size: .88rem; font-weight: 600;
           background: var(--accent); color: var(--accent-text, #fff); border: 1px solid var(--accent); cursor: pointer; }
   .btn.ghost { background: transparent; color: var(--text); border-color: var(--border); font-weight: 500; }
@@ -114,21 +119,33 @@ function sessionCard(s){
     `<button class="btn key" data-act="key" data-session="${esc(s.name)}" data-key="${k}">${k==="Enter"?"↵ Enter":k==="Escape"?"Esc":k}</button>`).join("");
   // Zwei getrennte Wege: Terminal klappt HIER auf (kein Seitenwechsel), der
   // Projekt-Knopf fuehrt aufs Board. Frueher tat "▶ Terminal" faelschlich Letzteres.
+  // ⚠️ Projekt-Terminal (/projterm/?arg=…) NUR fuer kind==="Projekt": fuer term1-4
+  // ("Web-Terminal") erzeugte der Embed sonst Geister-Sessions proj-term2/3 mit
+  // KANBAN_BOARD=term2 (Bug 16.08.26, bug-terminal-falsches-projekt-1786898390).
+  // Regel: Terminal 1-4 bleiben IMMER ohne Projekt-Bindung.
+  const isProj = s.kind === "Projekt";
   const slug = s.slug || String(s.name || "").replace(/^proj-/, "");
-  const term = slug ? `<button class="btn ghost" id="fragen-btn-term-${esc(slug)}" data-act="term" data-slug="${esc(slug)}"
-                        title="${esc(T('fragen.terminal.title','Terminal hier unten ein-/ausklappen'))}">💻 ${esc(T('fragen.terminal','Terminal'))}</button>` : "";
-  const proj = s.link ? `<a class="btn ghost" id="fragen-link-projekt-${esc(slug)}" href="${esc(s.link)}" target="_blank" rel="noopener"
+  let term = "";
+  if (isProj && slug) {
+    term = `<button class="btn ghost" id="fragen-btn-term-${esc(slug)}" data-act="term" data-slug="${esc(slug)}"
+                        title="${esc(T('fragen.terminal.title','Terminal hier unten ein-/ausklappen'))}">💻 ${esc(T('fragen.terminal','Terminal'))}</button>`;
+  } else if (s.kind === "Web-Terminal" && s.link) {
+    // term1-4: eigenes Web-Terminal in neuem Tab, KEIN projterm-Embed
+    term = `<a class="btn ghost" id="fragen-link-term-${esc(slug)}" href="${esc(s.link)}" target="_blank" rel="noopener"
+                        title="${esc(T('fragen.webterminal.title','Web-Terminal in neuem Tab öffnen'))}">💻 ${esc(T('fragen.terminal','Terminal'))}</a>`;
+  }
+  const proj = (isProj && s.link) ? `<a class="btn ghost" id="fragen-link-projekt-${esc(slug)}" href="${esc(s.link)}" target="_blank" rel="noopener"
                         title="${esc(T('fragen.projekt.title','Projekt-Board in neuem Tab öffnen'))}">📋 ${esc(T('fragen.projekt','Projekt'))}</a>` : "";
-  return `<div class="card session" data-name="${esc(s.name)}">
+  return `<div class="card session" data-name="${esc(s.name)}" data-key="s:${esc(s.name)}">
     <div class="top">
       <span class="title">🟡 ${esc(s.title)}</span>
       <span class="badge kind">${esc(s.kind)}</span>
       <span class="badge" style="margin-left:auto">${(s.tokens||0).toLocaleString("de-CH")} tok</span>
     </div>
-    ${s.context ? `<div class="ctx">${esc(s.context)}</div>` : ""}
+    ${s.context ? `<div class="ctx-wrapper"><button class="btn ghost ctx-toggle" data-act="ctx-toggle" title="Text ein-/ausklappen">⬇</button> <div class="ctx">${esc(s.context)}</div></div>` : ""}
     <div class="answer">
       ${keys}
-      <input type="text" placeholder="Antwort tippen … (Enter sendet)" data-session="${esc(s.name)}">
+      <textarea rows="1" placeholder="Antwort tippen … (Enter sendet, Shift+Enter = neue Zeile)" data-session="${esc(s.name)}"></textarea>
       <button class="btn" data-act="send" data-session="${esc(s.name)}">Senden</button>
       ${term} ${proj}
     </div>
@@ -141,25 +158,43 @@ function sessionCard(s){
 // _DELETE_HINTS in app/api/automat.py). Button wird rot + 🗑️, Karte verschwindet
 // nach dem Klick sofort und wird später vom Purge endgültig entfernt.
 const DEL_RE = /rauschen|löschen|loeschen|verwerfen/i;
+// Questions older than this are flagged: the asker has usually moved on.
+const STALE_DAYS = 7;
+function ageInfo(iso){
+  const t = Date.parse(iso || "");
+  if (!t) return null;
+  const days = Math.floor((Date.now() - t) / 86400000);
+  return {days, stale: days >= STALE_DAYS,
+    label: days < 1 ? T('fragen.age.today', 'heute') : T('fragen.age.days', 'vor {n} Tagen').replace('{n}', days)};
+}
+const DISMISS_LABEL = () => T('fragen.dismiss', 'Verwerfen (nicht mehr relevant)');
+
 function decisionCard(d, i){
-  const opts = (d.options||[]).map(o => {
+  const age = d.is_question ? ageInfo(d.asked_at) : null;
+  const optList = (d.options||[]).slice();
+  // A session question has no board to unblock — give stale/unclear ones a way out
+  if (d.is_question) optList.push(DISMISS_LABEL());
+  const opts = optList.map(o => {
     const del = DEL_RE.test(o);
     return `<button class="btn opt${del?' del':''}" data-act="decide" data-i="${i}" data-choice="${esc(o)}">${del?'🗑️ ':''}${esc(o)}</button>`;
   }).join("");
+  // Fallback-Kette, falls d.question leer ist (Bug-Report 29.09.: Karte ohne
+  // sichtbaren Fragetext) — Titel bzw. Beschreibung zeigen, statt leerer Zeile.
   const q = (d.question || d.title || d.description || "").trim();
-  return `<div class="card decision">
+  return `<div class="card decision" data-key="${esc(d.board)}:${esc(d.card_id)}">
     <div class="top">
-      <span class="title">🟣 ${esc(d.board_name)}</span>
-      <span class="badge kind">Automat</span>
+      <span class="title">${d.is_question ? '💬' : '🟣'} ${esc(d.board_name)}</span>
+      <span class="badge kind">${d.is_question ? esc(d.source || 'Frage') : 'Automat'}</span>
+      ${age ? `<span class="badge${age.stale ? ' stale' : ''}" title="${esc(d.asked_at)}">${age.stale ? '⏳ ' : ''}${esc(age.label)}</span>` : ""}
       <span class="badge" style="margin-left:auto">${esc(d.column||"")}</span>
     </div>
     ${q ? `<div class="question">${esc(q)}</div>` : ""}
-    ${d.description ? `<div class="ctx">${esc(d.description)}</div>` : ""}
+    ${d.description ? `<div class="ctx-wrapper"><button class="btn ghost ctx-toggle" data-act="ctx-toggle" title="Text ein-/ausklappen">⬇</button> <div class="ctx">${esc(d.description)}</div></div>` : ""}
     <div class="answer" style="flex-direction:column; align-items:stretch;">${opts}</div>
     <div class="answer">
-      <input type="text" placeholder="Eigene Antwort … (Enter sendet)" data-i="${i}">
+      <textarea rows="1" placeholder="Eigene Antwort … (Enter sendet, Shift+Enter = neue Zeile)" data-i="${i}"></textarea>
       <button class="btn" data-act="decide-free" data-i="${i}">Antworten</button>
-      <a class="btn ghost" href="/project.html?id=${esc(d.board)}" target="_blank" rel="noopener">▶ Board</a>
+      ${d.board ? `<a class="btn ghost" href="/project.html?id=${esc(d.board)}" target="_blank" rel="noopener">▶ Board</a>` : ""}
     </div>
     <div class="feedback"></div>
   </div>`;
@@ -167,19 +202,26 @@ function decisionCard(d, i){
 
 let DECISIONS = [];
 
+// Unlike the private dashboard, /bot-status is not cookie-gated here (nginx
+// uses Basic Auth + error_page 401 on /projterm/ only), so no 403 redirect.
+async function fetchBotStatus(){
+  const r = await fetch("/bot-status", {cache:"no-store"});
+  return r.json();
+}
+
 async function load(force){
   // Nicht neu rendern, während getippt wird (sonst verliert das Feld Fokus + Inhalt)
   if (!force) {
     const a = document.activeElement;
-    if (a && $list.contains(a) && a.tagName === "INPUT") return;
-    if ([...$list.querySelectorAll("input[type=text]")].some(i => i.value)) return;
+    if (a && $list.contains(a) && (a.tagName === "INPUT" || a.tagName === "TEXTAREA")) return;
+    if ([...$list.querySelectorAll("input[type=text], textarea")].some(i => i.value)) return;
     // Offenes Terminal ueberlebt den Auto-Refresh — ein Re-Render wuerde das
     // iframe neu aufbauen und die tmux-Verbindung mitten im Tippen wegreissen.
     if (terminalOffen()) return;
   }
   try {
     const [bs, dec, st] = await Promise.all([
-      fetch("/bot-status", {cache:"no-store"}).then(r=>r.json()),
+      fetchBotStatus(),
       fetch("/api/automat/decisions", {cache:"no-store"}).then(r=>r.json()),
       fetch("/api/automat/status", {cache:"no-store"}).then(r=>r.json()),
     ]);
@@ -195,9 +237,20 @@ async function load(force){
     if (waiting.length)
       html += `<div class="group-title">🟡 Terminal-Sessions — warten auf dich (${waiting.length})</div>`
             + waiting.map(sessionCard).join("");
-    if (DECISIONS.length)
-      html += `<div class="group-title">🟣 Automat-Entscheidungen (${DECISIONS.length})</div>`
-            + DECISIONS.map(decisionCard).join("");
+    // Two kinds, two groups (indices stay those of DECISIONS — the click handlers use them):
+    // board decision cards unblock a board, session questions only get recorded.
+    const cards = DECISIONS.filter(d => !d.is_question);
+    const questions = DECISIONS.filter(d => d.is_question);
+    if (cards.length)
+      html += `<div class="group-title">🟣 Automat-Entscheidungen (${cards.length})</div>`
+            + `<div class="aktiv-line" style="margin-bottom:10px;">${esc(T('fragen.decisions.hint', 'So antwortest du: unten eine Option anklicken oder eigene Antwort eintippen — Board entsperrt sich automatisch.'))}</div>`
+            + cards.map(d => decisionCard(d, DECISIONS.indexOf(d))).join("");
+    if (questions.length)
+      html += `<div class="group-title">💬 Fragen aus Sessions (${questions.length})</div>`
+            + `<div class="aktiv-line" style="margin-bottom:10px;">${esc(T('fragen.questions.hint', 'Fragen aus Terminal-Sessions und Skripten. Ältere Fragen sind orange markiert — oft sind sie überholt: dann einfach verwerfen.'))}</div>`
+            + questions.map(d => decisionCard(d, DECISIONS.indexOf(d))).join("");
+    console.debug("fragen: %d Karten, %d Session-Fragen (%d veraltet)", cards.length, questions.length,
+      questions.filter(q => (ageInfo(q.asked_at)||{}).stale).length);
     if (!html) html = `<div class="empty">🎉 Nichts wartet auf dich.</div>`;
     if (working.length || workers.length) {
       html += `<div class="group-title">🔄 Gerade aktiv (${working.length + workers.length})</div>`;
@@ -210,7 +263,24 @@ async function load(force){
         + `<a class="btn ghost" href="/project.html?id=${esc(w.board)}" target="_blank" rel="noopener">▶ Board</a></div>`
       ).join("");
     }
+    // .ctx-Boxen sind per Drag vergroesserbar und scrollbar (siehe CSS) — ein
+    // Re-Render darf weder die Scrollposition noch die manuell gesetzte Hoehe
+    // wegwerfen, sonst springt die Box beim naechsten Auto-Refresh zurueck
+    // (Bug-Report 13.09.: "Scrollbalken springt immer zurueck").
+    const ctxState = new Map();
+    $list.querySelectorAll(".card[data-key]").forEach(card => {
+      const ctx = card.querySelector(".ctx");
+      if (ctx) ctxState.set(card.dataset.key, {top: ctx.scrollTop, height: ctx.style.height});
+    });
     $list.innerHTML = html;
+    $list.querySelectorAll(".card[data-key]").forEach(card => {
+      const saved = ctxState.get(card.dataset.key);
+      if (!saved) return;
+      const ctx = card.querySelector(".ctx");
+      if (!ctx) return;
+      if (saved.height) ctx.style.height = saved.height;
+      ctx.scrollTop = saved.top;
+    });
     document.getElementById("stamp").textContent = "Stand: " + (bs.ts||"").replace("T"," ");
   } catch(e){
     $list.innerHTML = `<div class="empty">Fehler beim Laden: ${esc(String(e))}</div>`;
@@ -284,11 +354,11 @@ async function sendToSession(btn, session, text, key){
 async function decide(el, i, choice){
   const d = DECISIONS[i]; if (!d || !choice) return;
   try {
-    const r = await post("/api/automat/decide", {board: d.board, card_id: d.card_id, choice});
+    const r = await post("/api/automat/decide", {board: d.board, card_id: d.card_id, choice, is_question: !!d.is_question});
     const card = el.closest(".card");
     feedback(el, r && r.deleted
       ? "🗑️ Gelöscht — wird später endgültig entfernt ✓"
-      : "Entscheidung gespeichert ✓ — Board entsperrt", true);
+      : (d.is_question ? "Antwort gespeichert ✓" : "Entscheidung gespeichert ✓ — Board entsperrt"), true);
     // Karte fade-out lassen (500ms), damit Nutzer Zeit hat, Hand zu heben,
     // bevor die nächste Karte nach oben rutscht — verhindert versehentliche Klicks
     if (card) {
@@ -303,23 +373,42 @@ async function decide(el, i, choice){
   } catch(e){ feedback(el, "Fehler: " + e.message, false); }
 }
 
+function toggleCtx(btn){
+  const ctx = btn.closest(".ctx-wrapper")?.querySelector(".ctx");
+  if (!ctx) return;
+  const expanded = ctx.classList.toggle("expanded");
+  btn.classList.toggle("expanded", expanded);
+  btn.title = expanded ? "Text einklappen" : "Vollständigen Text anzeigen";
+}
+
+// Waechst mit dem Inhalt (bis max-height aus CSS, danach eigener Scrollbalken) —
+// rows=1 im Markup haelt die Karten kompakt, solange nichts Mehrzeiliges getippt wird.
+function autoGrow(el){
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + "px";
+}
+$list.addEventListener("input", e => {
+  if (e.target.tagName === "TEXTAREA") autoGrow(e.target);
+});
 $list.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const act = b.dataset.act;
   if (act === "key")  sendToSession(b, b.dataset.session, "", b.dataset.key);
   if (act === "send") {
-    const inp = b.closest(".answer").querySelector("input");
-    if (inp.value.trim()) { sendToSession(b, b.dataset.session, inp.value, ""); inp.value = ""; }
+    const inp = b.closest(".answer").querySelector("textarea");
+    if (inp.value.trim()) { sendToSession(b, b.dataset.session, inp.value, ""); inp.value = ""; autoGrow(inp); }
   }
   if (act === "term") toggleTerminal(b);
+  if (act === "ctx-toggle") toggleCtx(b);
   if (act === "decide") decide(b, +b.dataset.i, b.dataset.choice);
   if (act === "decide-free") {
-    const inp = b.closest(".answer").querySelector("input");
-    if (inp.value.trim()) { decide(b, +b.dataset.i, inp.value.trim()); inp.value = ""; }
+    const inp = b.closest(".answer").querySelector("textarea");
+    if (inp.value.trim()) { decide(b, +b.dataset.i, inp.value.trim()); inp.value = ""; autoGrow(inp); }
   }
 });
 $list.addEventListener("keydown", e => {
-  if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+  if (e.key !== "Enter" || e.target.tagName !== "TEXTAREA" || e.shiftKey) return;
+  e.preventDefault();   // Shift+Enter bleibt der normale Zeilenumbruch der Textarea
   const row = e.target.closest(".answer");
   const btn = row.querySelector("button[data-act=send], button[data-act=decide-free]");
   if (btn) btn.click();

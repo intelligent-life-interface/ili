@@ -24,10 +24,12 @@ LABEL org.opencontainers.image.documentation="https://github.com/intelligent-lif
 WORKDIR /app
 
 # System Dependencies — `upgrade` picks up the security fixes the base image
-# does not carry yet.
+# does not carry yet. git stays: the app shells out to the git CLI at runtime
+# (github_import_service, local_git_status_service, project_links, inactive_projects_service).
+# Dropping it saved ~77 MB but silently broke the GitHub import — deliberate trade-off.
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    git \
     curl \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Python dependencies from builder stage
@@ -45,7 +47,7 @@ RUN pip install --no-cache-dir --upgrade setuptools wheel \
     && rm -rf /root/.cache/pip
 
 # Version + build metadata (ILI_COMMIT/ILI_BUILD_DATE are passed by ili-update.sh,
-# plain `compose build` leaves them "unknown" — git is not needed inside the image)
+# plain `compose build` leaves them "unknown" — no git CLI call is needed for this)
 ARG ILI_COMMIT=unknown
 ARG ILI_BUILD_DATE=unknown
 ENV ILI_COMMIT=${ILI_COMMIT} \
@@ -55,6 +57,7 @@ COPY VERSION .
 # Application Code & Root Modules
 COPY *.py .
 COPY app/ app/
+COPY jobs/ jobs/
 COPY html/ html/
 # Build-time import gate: app.main registers every router at import time, so a
 # missing module (v0.1.11: claude_limits_service) fails the build here instead of

@@ -34,6 +34,15 @@ class TTLCache(Generic[T]):
     Schützt teure Operationen vor Cache-Stampede: nur der erste Request
     nach TTL-Ablauf rechnet neu; parallele Requests warten auf sein Ergebnis
     statt selbst zu berechnen.
+
+    Bewusste Divergenz zur Dashboard-Fassung
+    (~/containers/dashboard/app/services/ttl_cache.py): Diese Release-Version
+    hat KEIN `stale_while_revalidate`-Argument. Kein Release-Service braucht es
+    (Stand 13.12.2026: alle 11 TTLCache-Aufrufe im Release nutzen nur
+    ttl_seconds/allow_none). Die Divergenz ist dokumentiert statt angeglichen
+    (Entscheid Karte jan-1790734513713-31, Hausregel "einfache, umkehrbare
+    Option zuerst" nach 5 Wochen ohne Gegenentscheid). Test gegen stille
+    Drift: tests/test_ttl_cache_signature.py.
     """
 
     def __init__(self, ttl_seconds: float, allow_none: bool = False):

@@ -56,3 +56,13 @@ Die beiden Link-Seiten **`web-adressen.html`** (Tabelle intern/extern) und **`se
 - **Veraltete löschen:** Router **`app/api/web_adressen.py`** (`prefix=/api/web-adressen`, in `main.py` registriert, in nginx-Regex `api/web-adressen` ergänzt): `POST /delete {sub}` setzt den Sub auf `ignored` + generiert neu; `POST /refresh` baut sofort neu. Frontend zeigt bei jedem stale-Eintrag einen 🗑-Button (mit `confirm`).
 - **Timer:** `update-web-adressen.timer` (user) täglich **04:10** → `update-web-adressen.service` ruft den Generator. Idempotent, `Persistent=true`.
 - **Nach Änderungen:** Python → `systemctl --user restart dashboard-api.service`; nginx → `podman restart dashboard` (inode-Falle). Frontend ist reines nginx-Mount (live, nur Hardreload); fetch nutzt `?ts=`-Cache-Bust.
+
+### GitHub-Projekt-Sync (`jobs/github_project_sync.py`, Endpoint `POST /api/projects/github/sync`)
+
+Festgelegte Betriebsregeln (aus dem Code abgeleitet, Akzeptanzkriterium der Karte „GitHub-Sync entwerfen"):
+
+- **Konfliktstrategie:** nur `git pull --ff-only`. Divergiert der lokale Stand, bricht der Pull ab (Status `pull_failed`), lokale Änderungen bleiben unberührt, es wird nicht gemergt und nicht überschrieben. Test: `test_sync_repo_pull_conflict_aborts_without_local_change`.
+- **Push:** nicht implementiert und nicht angeboten. Der Sync ist reiner Lesezugriff (Clone/Pull).
+- **Token-Scope:** `ILI_GITHUB_TOKEN` (Lesezugriff), nicht `GH_ADMIN_TOKEN`. Ohne Token wird nicht geklont (Test: `test_sync_repo_missing_token_does_not_attempt_clone`). Empfohlen: Fine-grained-Token mit „Contents: read" nur auf die verknüpften Repos.
+- **Fehlerfälle:** Symlinks und Nicht-Git-Ordner werden übersprungen, ungültige Repo-Namen abgewiesen; Ausnahmen erscheinen als HTTP 500 mit klarer Meldung.
+- **Änderung dieser Regeln** (z.B. Push oder Merge) ist eine Designentscheidung und braucht einen eigenen Entscheid.

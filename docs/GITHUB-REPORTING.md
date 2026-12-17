@@ -16,6 +16,9 @@ short code; enter it on <https://github.com/login/device> while logged in with *
 account (free). ili then holds a user token that can only **create issues and comments** in the
 ili repository — that is the only permission the GitHub App "ili" asks for.
 
+* **Issues are public and carry your GitHub user name.** The ili repository is public: everyone
+  can read what is sent, and it is linked to the account you signed in with. Use a separate GitHub
+  account if you do not want that link.
 * No shared secret ships with ili: the installation only knows the App's public client id.
 * The token is stored in `data/github/github_auth.json` (mode 0600) — never in `user_settings.json`,
   which is exportable. **Abmelden** deletes it.
@@ -23,12 +26,30 @@ ili repository — that is the only permission the GitHub App "ili" asks for.
 
 ## What automatic reports contain — and what they never contain
 
-Sent: ili version / channel / commit · the component (route or page path) · exception type ·
-the error message and the stack frames **inside `app/`** · an error hash for de-duplication.
+Sent: ili version / channel / commit · the component as a **route template**
+(`GET /api/boards/{board}` → `GET /api/boards/<id>`, never the concrete path with board or card
+names) · exception type · the **shape** of the error message · the stack frames **inside `app/`**
+with file, line, function and the source-code line · an error hash for de-duplication.
 
-Before sending, `app/services/report_sanitizer.py` removes or masks: home directories
+The error message is reduced to its shape first (`app/services/report_shaper.py`), because
+exception messages often contain user data no pattern can recognise:
+
+| In the message | Becomes |
+|---|---|
+| quoted text, e.g. a card title `'Arzttermin'` | `'<str>'` (code names like `'NoneType'` in "object has no attribute" stay) |
+| the free value after `: `, e.g. `Datei nicht gefunden: arzt` | `Datei nicht gefunden: <value>` |
+| validation input, `input_value=250 CHF` | `input_value=<value>` |
+| file paths, e.g. `/app/data/boards/x.json` or `notizen/arzt.md` | `<path>` (code files keep their name: `<path>/cards.py`) |
+| URLs / page paths, e.g. `http://host/board/my-board:45:3` | `/<id>/<id>:45:3` (only code files like `board.js` and fixed words like `api`, `js` stay) |
+| numbers with 4+ digits (ids, timestamps) | `<n>` |
+
+What remains — exception type, the wording of the message, code file, line, function — is what a
+developer needs to find the bug. Manual card exports are **not** shaped: you see and can edit the
+text before it is sent.
+
+Then `app/services/report_sanitizer.py` removes or masks (all report kinds, titles included): home directories
 (`/home/<user>`, `/Users/<user>`, `C:\Users\<user>`), IPv4/IPv6 addresses, host names
-(`*.local`, `*.intranet.*`, `*.lan`, any FQDN), e-mail addresses, tokens/keys/passwords,
+(`*.local`, `*.intranet.*`, `*.lan`, any domain name incl. two-part ones like `example.ch`), e-mail addresses, tokens/keys/passwords,
 URL query strings.
 
 **Never sent:** board names, card contents, request bodies, headers, cookies, your Claude or

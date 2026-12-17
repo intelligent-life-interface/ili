@@ -1731,3 +1731,15 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+/* Themen-Chip in der Unterprojekt-Liste (Farbe per JS aus themes.json) */
+.sub-theme-chip {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0 0.3rem;
+    border: 1px solid;
+    border-radius: 6px;
+    font-size: 0.6rem;
+    font-weight: 600;
+    vertical-align: middle;
+}

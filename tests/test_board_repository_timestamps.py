@@ -71,7 +71,6 @@ def test_moving_card_to_another_column_stamps_updated_at(tmp_path):
     repo.create("test-board", board, sync_claude_md=False)
     stored = repo.load("test-board", inject_claude_md=False)
 
-    card = None
     for col in stored["columns"]:
         col["cards"] = [c for c in col["cards"] if c["id"] != "c1"]
     for col in stored["columns"]:

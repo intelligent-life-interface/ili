@@ -109,7 +109,6 @@ async function loadBoard(silent = false) {
 // Quelle: GET /api/project-links?id=<board>. work_dir = der Ordner, in dem auch die
 // Terminal-tmux-Session läuft → der Link zeigt aufs tatsächlich bearbeitete Projekt.
 const PROJECT_LINK_DEFS = [
-    { key: 'webapp',      icon: '🌐', label: 'Web-App',   title: 'Laufende Web-App öffnen' },
     { key: 'services',    icon: '🖥', label: 'Service',   title: 'Eintrag in der Service-Übersicht' },
     { key: 'github',      icon: '🐙', label: 'GitHub',    title: 'GitHub-Repo öffnen' },
     { key: 'claudemd',    icon: '📄', label: 'CLAUDE.md', title: 'Projekt-Doku (CLAUDE.md) öffnen' },

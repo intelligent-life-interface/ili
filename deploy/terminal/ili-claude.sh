@@ -21,6 +21,17 @@ set -uo pipefail
 CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-/root/.claude}"
 BOARD="${KANBAN_BOARD:-}"
 
+# COMPOSE_FILE from the ili stack's own .env (env_file: .env on this service) names
+# the OUTER compose files (docker-compose.yml:docker-compose.terminal.yml) and leaks
+# into this shell. A user running `docker compose` inside their own project folder
+# then hits "stat .../docker-compose.terminal.yml: no such file" instead of using
+# their project's own compose file. That env var has no meaning in a project
+# terminal, so drop it before handing over to the user shell.
+if [[ -n "${COMPOSE_FILE:-}" ]]; then
+    echo "[ili-claude] COMPOSE_FILE=${COMPOSE_FILE} is the ili stack's own setting — unsetting it for this project shell" >&2
+    unset COMPOSE_FILE
+fi
+
 # podman-compose 1.0.3 (Debian 12) does not interpolate `${VAR:-}` in the compose
 # `environment:` block — the shell then sees the literal string "${ANTHROPIC_API_KEY:-}"
 # and Claude Code would try to use it as a key. Drop such placeholders entirely.

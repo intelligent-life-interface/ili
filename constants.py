@@ -13,6 +13,7 @@ BOARDS_DIR     = Path(os.environ.get("BOARDS_DIR", str(_DASH / "boards")))
 MANIFEST       = BOARDS_DIR / "manifest.json"
 PHOTOS_DIR         = _DASH / "html/photos"
 TEMPLATES_FILE     = _DASH / "board_templates.json"
+THEMES_FILE        = BOARDS_DIR / "themes.json"
 KI_ADVISOR_SCRIPT  = _DASH / "jobs" / "ki_project_advisor.py"  # 2026-07-24 nach jobs/ verschoben (opt_pfad_drift_0809)
 KI_ADVISOR_STATUS  = _DASH / "ki_advisor_status.json"
 KI_ADVISOR_STDERR_LOG = _DASH / "ki_advisor_stderr.log"
@@ -142,6 +143,12 @@ AUTOMAT_DEFAULT_MODEL = "claude-sonnet-5"
 # fehlt das Feld, gilt "normal" (läuft, solange /api/budget nicht "verbraucht" meldet).
 AUTOMAT_PRIORITIES = {"high", "normal", "low"}
 AUTOMAT_DEFAULT_PRIORITY = "normal"
+
+# Importance of a project goal (manifest `goal_importance`) and of each goal criterion
+# (`goal_criteria[i].importance`). User-set prioritisation input — never sent to or
+# overwritten by AI. "none" = deliberately no goal (goal suggester leaves the board alone).
+# Labels/emojis live in html/js/goal-importance.js + html/i18n/de.js.
+GOAL_IMPORTANCE = ("critical", "high", "medium", "low", "none")
 
 AI_DEV_LOG_FILE    = Path(os.environ.get("AI_DEV_LOG", str(Path.home() / "ai_dev_log.jsonl")))
 

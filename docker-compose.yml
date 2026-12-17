@@ -54,9 +54,13 @@ services:
       # darf nicht vom optionalen Terminal abhaengen (Entscheid 29.09.2026).
       # Das Terminal-Overlay mountet denselben Pfad fuer terminal/automat.
       - ./projects:/projects:z
+      # Update-Requests: Button im Dashboard schreibt Marker hier, Host-Timer liest von dort
+      - ./updates:/app/updates:z
     environment:
       # Wohin Projektordner geschrieben werden (siehe Volume oben).
       PROJEKTE_DIR: /projects
+      # Update-Requests: Button schreibt Marker hier (/app/updates → ./updates on host)
+      ILI_UPDATES_DIR: /app/updates
       # GitHub-Import (Repos suchen, auflisten, klonen): ein eigener Token des
       # Nutzers. Der Device-Flow-Login daneben taugt dafuer nicht — seine
       # GitHub-App hat absichtlich nur Issues-Rechte auf ein einziges Repo.
@@ -73,6 +77,9 @@ services:
       # GitHub feedback channel: public client id of the GitHub App "ili" (device-flow
       # login, no secret). Empty → "Mit GitHub anmelden" stays disabled, deep links still work.
       ILI_GITHUB_APP_CLIENT_ID: "${ILI_GITHUB_APP_CLIENT_ID:-}"
+      # Ziel-Repo für Bug-Reports. Default = öffentliches ili-Repo; Testinstanzen
+      # überschreiben das in der Werkstatt-.env (z.B. privates Testrepo).
+      ILI_GITHUB_ISSUES_REPO: "${ILI_GITHUB_ISSUES_REPO:-intelligent-life-interface/ili}"
       # URL unter der das Dashboard erreichbar ist (für interne Links)
       DASHBOARD_URL: "${DASHBOARD_URL:-http://localhost:8798}"
       # Automat-State: Worker-Info und KI-Konfiguration (ai_config.json)

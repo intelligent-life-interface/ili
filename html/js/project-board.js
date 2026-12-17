@@ -48,15 +48,16 @@ function renderViewTabs(columns) {
     tabsEl.appendChild(selfTab);
 
     // Unterprojekte: farbige Tabs DIREKT nach "Aktuell" → immer ganz oben zuerst.
-    // Farbe = Manifest-Farbe des Unterprojekts (sub.color); deutlich abgesetzt vom Eltern-Board.
+    // Farbe = Themen-Farbe (themes.json, projektübergreifend), Fallback sub.color.
     subs.forEach(sub => {
         if (!sub || !sub.id || sub.id === BOARD_ID) return;
         const tab = document.createElement('a');
         tab.className = 'view-tab sub-tab';
         tab.href = '/project.html?id=' + encodeURIComponent(sub.id);
         tab.textContent = (sub.icon || '📂') + ' ' + (sub.name || sub.id);
-        tab.title = 'Unterprojekt: ' + (sub.name || sub.id);
-        const col = sub.color || '#9f7aea';
+        const tMeta = (typeof themeMetaFor === 'function') ? themeMetaFor(sub) : null;
+        tab.title = 'Unterprojekt: ' + (sub.name || sub.id) + (tMeta ? ' · Thema: ' + tMeta.label : '');
+        const col = (typeof themeColorFor === 'function' && themeColorFor(sub)) || sub.color || '#9f7aea';
         tab.style.background = col;
         tab.style.borderColor = col;
         tab.style.color = '#0f1117';   // dunkler Text auf farbigem Grund (gut lesbar)

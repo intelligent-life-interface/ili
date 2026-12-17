@@ -146,6 +146,104 @@ except Exception as exc:  # noqa: BLE001 - any failure means unhealthy
 EOF
 log "app/healthcheck.py geschrieben"
 
+# ---------- Ollama-Integration (optional, vorinstalliert) ----------
+mkdir -p "$PROJ_DIR/ollama"
+
+cat > "$PROJ_DIR/ollama/ollama.py" <<'EOF'
+#!/usr/bin/env python3
+"""Ollama API wrapper — local or via Claude API bridge (Port 8950).
+Nutze diese Datei, um Ollama-Models lokal zu nutzen (z.B. für Code-Gen, Analysen).
+Default: versucht lokal (Port 11434), fällt auf Claude-Bridge zurück."""
+import os
+import sys
+import json
+import urllib.request
+import urllib.error
+
+OLLAMA_LOCAL = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+OLLAMA_BRIDGE = os.getenv("CLAUDE_BRIDGE_HOST", "http://host.containers.internal:8950")
+DEFAULT_MODEL = os.getenv("OLLAMA_MODEL", "mistral")
+
+def ollama_generate(prompt: str, model: str = DEFAULT_MODEL, local_only: bool = False) -> str:
+    """Call Ollama generate endpoint. Returns completion text or raises Exception."""
+    endpoints = [OLLAMA_LOCAL] if local_only else [OLLAMA_LOCAL, OLLAMA_BRIDGE]
+
+    for endpoint in endpoints:
+        try:
+            url = f"{endpoint}/api/generate"
+            data = json.dumps({"model": model, "prompt": prompt, "stream": False}).encode()
+            req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                response = json.loads(resp.read().decode())
+                return response.get("response", "")
+        except (urllib.error.URLError, TimeoutError, OSError):
+            continue
+
+    raise RuntimeError(f"Ollama not available (tried {endpoints})")
+
+def ollama_pull(model: str) -> bool:
+    """Pull a model from ollama.ai."""
+    try:
+        url = f"{OLLAMA_LOCAL}/api/pull"
+        data = json.dumps({"name": model}).encode()
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=600) as resp:
+            return resp.status == 200
+    except Exception as e:
+        print(f"Failed to pull model {model}: {e}", file=sys.stderr)
+        return False
+
+if __name__ == "__main__":
+    # Quick test
+    prompt = " ".join(sys.argv[1:]) if len(sys.argv) > 1 else "Say hello"
+    try:
+        result = ollama_generate(prompt)
+        print(result)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+EOF
+chmod +x "$PROJ_DIR/ollama/ollama.py"
+log "ollama/ollama.py geschrieben (Python API wrapper)"
+
+cat > "$PROJ_DIR/ollama/ollama.sh" <<'EOF'
+#!/usr/bin/env bash
+# Ollama shell wrapper — call local Ollama or Claude Bridge fallback.
+# Usage: ./ollama.sh [model] "prompt text"  or  ./ollama.sh generate [model] < input.txt
+
+set -euo pipefail
+
+OLLAMA_HOST="${OLLAMA_HOST:-http://localhost:11434}"
+CLAUDE_BRIDGE="${CLAUDE_BRIDGE_HOST:-http://host.containers.internal:8950}"
+MODEL="${1:-mistral}"
+PROMPT="${2:-}"
+
+if [[ -z "$PROMPT" ]]; then
+    read -r PROMPT
+fi
+
+# Try local Ollama first, then Bridge
+for endpoint in "$OLLAMA_HOST" "$CLAUDE_BRIDGE"; do
+    if curl -sf "${endpoint}/api/generate" \
+        -H "Content-Type: application/json" \
+        -d "{\"model\":\"$MODEL\",\"prompt\":\"$PROMPT\",\"stream\":false}" \
+        2>/dev/null | jq -r '.response' 2>/dev/null; then
+        exit 0
+    fi
+done
+
+echo "Error: Ollama not available" >&2
+exit 1
+EOF
+chmod +x "$PROJ_DIR/ollama/ollama.sh"
+log "ollama/ollama.sh geschrieben (Shell wrapper)"
+
+cat > "$PROJ_DIR/ollama/requirements-ollama.txt" <<'EOF'
+# Optional: nur wenn Ollama-Integration aktiv
+# requests  (für komfortablere HTTP-Aufrufe als urllib)
+EOF
+log "ollama/requirements-ollama.txt geschrieben (optional deps)"
+
 cat > "$PROJ_DIR/Containerfile" <<EOF
 # $NAME – $DESC
 # Build:  podman build -t $NAME ~/containers/$NAME
@@ -184,9 +282,20 @@ $DESC
 ## Architektur
 FastAPI-App in \`app/main.py\`, Debug-Logging aktiv, Health-Check unter \`/health\`.
 
+## Ollama-Integration (optional)
+Ein \`ollama/\`-Verzeichnis ist vorgespannt mit:
+- **\`ollama.py\`**: Python-API-Wrapper (lokal oder über Claude-Bridge 8950)
+- **\`ollama.sh\`**: Shell-Wrapper für einfache Aufrufe
+- **\`requirements-ollama.txt\`**: optionale Dependencies
+
+Nutze diese Dateien, wenn Dein Projekt lokal Code-Gen oder andere KI-Tasks braucht.
+Standard: versucht lokal (Port 11434), fällt auf Claude-Bridge zurück (Port 8950).
+Env-Var \`OLLAMA_MODEL\` setzt das Default-Model (Standard: \`mistral\`).
+
 ## Nächste Schritte
 - Funktionalität implementieren (pro Funktion eine Datei)
 - Doku hier ergänzen, Root-CLAUDE.md-Tabelle + Router-Skill aktuell halten
+- Ollama-Integration nur einbinden, wenn nötig (sonst löschen)
 
 ## Befehle
 \`\`\`bash
@@ -194,9 +303,11 @@ podman build -t $NAME ~/containers/$NAME
 systemctl --user restart container-$NAME.service
 podman logs --tail 50 $NAME
 curl -s localhost:$PORT/health
+# Ollama-Test (falls aktiviert):
+./ollama/ollama.sh mistral "Say hello"
 \`\`\`
 EOF
-log "CLAUDE.md geschrieben (mit Tags:-Zeile)"
+log "CLAUDE.md geschrieben (mit Tags:-Zeile + Ollama-Doku)"
 
 # ---------- systemd-Unit (Muster: camtimport; KEIN User= — sonst 216/GROUP!) ----------
 NET_LINE=""
@@ -266,7 +377,7 @@ PYEOF
     then
         log "Kanban-Board erstellt/gesynct: $NAME"
     else
-        log "WARNUNG: Board-Sync fehlgeschlagen — manuell im Dashboard nachholen."
+        log "WARNUNG: Board-Sync fehlgeschlagen — manuell nachholen (automat_cli.py oder create_project)."
     fi
 fi
 

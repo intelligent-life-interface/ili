@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
 done
 [[ $ALL -eq 1 || -n "$TARGET" ]] || { echo "Ziel fehlt (Projektpfad oder --all). -h fuer Hilfe." >&2; exit 2; }
 
-EXCLUDES=(-not -path '*/node_modules/*' -not -path '*/venv/*' -not -path '*/.venvs/*' \
+EXCLUDES=(-not -path '*/node_modules/*' -not -path '*/venv/*' -not -path '*/.venv/*' -not -path '*/.venvs/*' \
     -not -path '*/.git/*' -not -path '*/__pycache__/*' -not -path '*/static/vendor/*')
 
 # grep-Filter fuer deutsche Bezeichner: gaengige deutsche Verb-/Nomen-Stubs in

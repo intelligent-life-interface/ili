@@ -76,16 +76,24 @@ echo "--- Secrets ---"
 HITS=$(grep -rniE '(password|passwort|api[_-]?key|secret|token)\s*[:=]\s*["'"'"'][A-Za-z0-9+/_.-]{8,}["'"'"']' \
     "$PROJ" --include='*.py' --include='*.js' --include='*.sh' --include='*.yml' --include='*.yaml' --include='*.json' \
     --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=venv --exclude-dir=__pycache__ 2>/dev/null \
-    | grep -vi 'config\.env\|os\.environ\|getenv\|placeholder\|example\|CHANGE_ME' | head -5 || true)
+    | grep -vi 'config\.env\|os\.environ\|getenv\|placeholder\|example\|CHANGE_ME\|nosecret' \
+    | grep -viE '(password|passwort|api[_-]?key|secret|token)\s*[:=]\s*["'"'"'][A-Za-z0-9+/_.-]*(test|dummy|fake|demo)[A-Za-z0-9+/_.-]*["'"'"']' | head -5 || true)
 # Zweiter Durchgang: Token-artige Zeichenketten ohne Schlüsselwort davor.
 # Der Filter oben verwirft Zeilen mit os.environ/getenv — genau das Muster
 # os.getenv("X", "<echter-token>") ist aber ein häufiger Leak, und bei
 # mehrzeiligen Aufrufen steht das Literal gar nicht auf der getenv-Zeile.
 # Erfasst lange base64-artige Literale (Influx-/JWT-/API-Tokens ab 32 Zeichen).
-ENTROPY_HITS=$(grep -rnE '["'"'"'][A-Za-z0-9+/_-]{32,}={0,2}["'"'"']' \
+# Fehlalarm-Schutz (Entscheid 20.09.2026, ili-Lauf: Pfad-/Namensstrings wie
+# "brainstorm/description_from_convo", ENV-Namen, CSS-Klassen, Git-SHAs):
+# ein Token enthält mindestens eine Ziffer UND einen Buchstaben und beginnt nicht
+# mit "/" (Pfad). Zeilen mit "# nosecret" bzw. "// nosecret" sind bewusst ausgenommen.
+# Test-Dateien (tests/, test_*.py) fallen aus diesem Entropie-Durchgang (Fixtures wie
+# Sanitizer-Dummy-Tokens); der Schlüsselwort-Durchgang oben prüft sie weiterhin.
+ENTROPY_HITS=$(grep -rnP '["'"'"'](?![/.])(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Za-z])[A-Za-z0-9+/_-]{32,}={0,2}["'"'"']' \
     "$PROJ" --include='*.py' --include='*.js' --include='*.sh' --include='*.yml' --include='*.yaml' \
     --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=venv --exclude-dir=__pycache__ 2>/dev/null \
-    | grep -viE 'example|placeholder|CHANGE_ME|sha256|md5|[0-9a-f]{40}\b.*commit' | head -5 || true)
+    | grep -vE '^[^:]*(/tests?/|/test_[^/:]*\.py):' \
+    | grep -viE 'example|placeholder|CHANGE_ME|nosecret|sha256|md5|(commit|sha|rev|digest|hash)\W.*[0-9a-f]{40}\b' | head -5 || true)
 
 if [[ -n "$HITS" || -n "$ENTROPY_HITS" ]]; then
     fail "Mögliche hartkodierte Secrets (gehören in ~/config.env):"

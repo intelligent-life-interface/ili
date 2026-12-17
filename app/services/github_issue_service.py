@@ -35,6 +35,7 @@ from constants import (GITHUB_ISSUES_REPO, GITHUB_ISSUES_STATE_FILE,
                        GITHUB_REPORTS_LOG, GITHUB_REPORTS_PER_DAY)
 from app.services import github_auth_service as auth
 from app.services.report_sanitizer import sanitize
+from app.services.report_shaper import shape_message, shape_path, shape_route_template
 from app.services.version_service import version_info
 from app.storage.atomic_write import write_json_atomic
 
@@ -109,7 +110,8 @@ def _app_frames(exc: BaseException) -> str:
     for fr in traceback.extract_tb(exc.__traceback__):
         if "/app/" in fr.filename or fr.filename.startswith("app/"):
             short = fr.filename.split("/app/")[-1]
-            frames.append(f"app/{short}:{fr.lineno} in {fr.name}")
+            code = (fr.line or "").strip()[:160]
+            frames.append(f"app/{short}:{fr.lineno} in {fr.name}" + (f"\n    {code}" if code else ""))
     return "\n".join(frames[-8:])
 
 
@@ -118,14 +120,27 @@ def build_payload(kind: str, text: str, component: str = "", exc: BaseException 
     vi = version_info()
     exc_type = type(exc).__name__ if exc else ""
     raw_msg = text if text else (str(exc) if exc else "")
+    raw_comp = component or ""
+    shaped = 0
+    if kind != "manual":
+        # Automatic reports are never previewed by a human — keep only the
+        # message's shape and a generic route, never literals or concrete ids.
+        raw_msg, shaped = shape_message(raw_msg)
+        method, _, path = raw_comp.rpartition(" ")
+        if kind == "backend":
+            # backend: "METHOD <route template>" from the exception hook
+            raw_comp = (method + " " if method else "") + shape_route_template(path)
+        else:
+            # frontend: location.pathname from the browser — strict
+            raw_comp = shape_path(raw_comp)
     clean_msg, s1 = sanitize(raw_msg)
-    clean_comp, s2 = sanitize(component or "")
+    clean_comp, s2 = sanitize(raw_comp)
     frames = _app_frames(exc) if exc else ""
     clean_frames, s3 = sanitize(frames)
     hash_src = "|".join([kind, exc_type, clean_comp, "\n".join(clean_frames.splitlines()[-3:]),
                          clean_msg[:120] if kind != "backend" else ""])
     error_hash = hashlib.sha256(hash_src.encode("utf-8")).hexdigest()[:16]
-    stats = {}
+    stats = {"shaped": shaped} if shaped else {}
     for s in (s1, s2, s3):
         for k, v in s.items():
             stats[k] = stats.get(k, 0) + v
@@ -145,8 +160,11 @@ def build_payload(kind: str, text: str, component: str = "", exc: BaseException 
 
 def _render(payload: dict, title: str = "") -> tuple[str, str]:
     v = payload["version"]
-    if not title:
-        head = payload["exception"] or payload["message"].splitlines()[0][:80] if payload["message"] else "Report"
+    if title:
+        title, _ = sanitize(title)
+    else:
+        first_line = payload["message"].splitlines()[0][:80] if payload["message"] else ""
+        head = payload["exception"] or first_line or "Report"
         title = f"[{payload['kind']}] {head}"[:120]
     parts = [
         f"**Kind:** {payload['kind']}  ·  **ili version:** {v.get('version')} "

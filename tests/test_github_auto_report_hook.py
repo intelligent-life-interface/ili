@@ -84,10 +84,10 @@ class GitHubAutoReportHookTests(unittest.TestCase):
                       "hook must catch its own exceptions so the 500 response is never broken")
 
     def test_hook_sends_only_technical_data(self):
-        """Hook sanitizes: passes only route path and exception, no body/headers.
+        """Hook passes only the route *template* and the exception, no body/headers.
 
         Code:
-            component = f"{request.method} {request.url.path}"
+            component = f"{request.method} {template}"   # template = route.path
             loop.run_in_executor(None, lambda: github_issue_service.report(
                 "backend", "", component=component, exc=exc))
 
@@ -98,7 +98,9 @@ class GitHubAutoReportHookTests(unittest.TestCase):
         self.assertIn('"backend", ""', src,
                       "hook must pass an empty text (no request body) to github_issue_service.report")
         self.assertIn("request.method", src)
-        self.assertIn("request.url.path", src)
+        self.assertIn('scope.get("route")', src)
+        self.assertNotIn("request.url.path", src,
+                         "concrete paths carry board slugs/card ids — use the route template")
 
     def test_data_directory_excluded_from_git_and_image(self):
         """.gitignore excludes data/ — runtime files never committed or shipped in image."""

@@ -38,12 +38,12 @@ config:
   env:
     - name: DASHBOARD_URL
       description: URL of the ili Dashboard REST API (required if not using Docker-internal networking)
-      example: "http://host.containers.internal:8798"
-      value: "http://host.containers.internal:8798"
+      example: "http://<host-alias>:8798"
+      value: "http://<host-alias>:8798"
   parameters:
     type: object
     properties:
       dashboard_url:
         type: string
         description: Dashboard API URL (auto-detected; override if needed)
-        example: "http://127.0.0.1:8798"
+        example: "http://<dashboard-url>"

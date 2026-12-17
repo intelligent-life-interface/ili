@@ -214,9 +214,11 @@ def clone_github_repo(full_name: str, board_id: str, work_dir: Path) -> bool:
             log.error("git remote add fehlgeschlagen für %s: %s", full_name, result.stderr[:200])
             return False
 
-        # 3. Fetch
+        # 3. Fetch der Default-Branch (HEAD des Remotes → FETCH_HEAD).
+        # Kein origin/HEAD: nach fetch ohne clone existiert der Symref nicht,
+        # und origin/main scheitert bei Repos mit anderem Default-Branch (master…).
         result = subprocess.run(
-            ["git", "-C", str(work_dir), "fetch", "origin", "--depth=1"],
+            ["git", "-C", str(work_dir), "fetch", "origin", "--depth=1", "HEAD"],
             env={**subprocess.os.environ, **env},
             capture_output=True,
             text=True,
@@ -226,23 +228,14 @@ def clone_github_repo(full_name: str, board_id: str, work_dir: Path) -> bool:
             log.error("git fetch fehlgeschlagen für %s: %s", full_name, result.stderr[:200])
             return False
 
-        # 4. Checkout default branch
+        # 4. Checkout des geholten Default-Branch
         result = subprocess.run(
-            ["git", "-C", str(work_dir), "checkout", "-f", "origin/HEAD"],
+            ["git", "-C", str(work_dir), "checkout", "-f", "FETCH_HEAD"],
             env={**subprocess.os.environ, **env},
             capture_output=True,
             text=True,
             timeout=30,
         )
-        if result.returncode != 0:
-            # Fallback: HEAD → main probieren
-            result = subprocess.run(
-                ["git", "-C", str(work_dir), "checkout", "-f", "origin/main"],
-                env={**subprocess.os.environ, **env},
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
 
         if result.returncode != 0:
             log.error("git checkout fehlgeschlagen für %s: %s", full_name, result.stderr[:200])

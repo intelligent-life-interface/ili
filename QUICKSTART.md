@@ -1,5 +1,7 @@
 # ili Dashboard — Quickstart
 
+**Migrating from an older installation?** See [MIGRATION-v0.2.md](MIGRATION-v0.2.md) — the repository moved to `intelligent-life-interface/ili` on 25 Sep 2026. Your boards and login are safe; only the code changes location.
+
 Welcome! **ili** is a lightweight, self-hosted Kanban dashboard for organizing projects, tasks, and ideas. This container gets you up and running in minutes.
 
 ## Prerequisites
@@ -351,6 +353,8 @@ its container instructions automatically (`/projects/CLAUDE.md`).
 
 Socket mount gives project terminals direct access to the host Docker daemon via `/var/run/docker.sock` (which Docker Desktop maps from WSL2).
 
+**Ports:** each board gets a fixed host port from the range 8100–8119 (stable across restarts). ili shows it under ⚙️ KI-Settings → 🐳 Docker → „🔌 Reservierte Ports für Projekte“ and in `/projects/CLAUDE.md`; use that number on the left side of `ports:` (e.g. `"<your port>:80"`).
+
 **1. Set up .env:**
 ```bash
 DOCKER_SOCKET=/var/run/docker.sock
@@ -397,6 +401,12 @@ docker logs myservice-name
 
 # If `docker` command is not found in the terminal:
 # → make sure -f docker-compose.hostdocker.yml is included in the up command
+
+# "stat .../docker-compose.terminal.yml: no such file or directory" when running
+# `docker compose up` inside your own project folder:
+# → the terminal already unsets the inherited COMPOSE_FILE for you on newer
+#   versions; on older ones run `unset COMPOSE_FILE` first, then use your own
+#   `-f docker-compose.yml` explicitly.
 ```
 
 More details: see **[docs/PROJECT-TERMINAL.md](docs/PROJECT-TERMINAL.md)**.
@@ -431,6 +441,24 @@ docker compose up -d
 
 This pulls the new images and restarts the containers. Your boards, data, and
 settings in `.env` stay untouched — only the images are replaced.
+
+### Automatic Updates (Dashboard Button)
+
+If you cloned the source (not the registry install), the dashboard footer shows
+a "⚡ Jetzt updaten" button once a newer version is available. Clicking it writes
+a marker file that a host-side systemd timer picks up to run the four steps
+above automatically — no need to SSH in and type `git pull` yourself.
+
+One-time setup on the host:
+
+```bash
+bash ./install-update-timer.sh
+```
+
+This installs and enables `ili-update.path` + `ili-update.service` as systemd
+user units. Check status with `systemctl --user status ili-update.path` and
+watch logs with `journalctl --user -u ili-update -f`. Uninstall instructions are
+printed at the end of the install script.
 
 That is the whole update. Afterwards the footer of the start page shows the new
 version; `curl http://localhost:8080/api/version` prints it as JSON (version,
@@ -471,14 +499,28 @@ web port and to have a name:
    echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/80-ili.conf
    sudo sysctl --system
    ```
-2. A name instead of an IP: name the machine `ili` and install mDNS on the host
+2. A name instead of an IP: name the machine and install mDNS on the host
    (`sudo apt install avahi-daemon` on Debian/Ubuntu/Raspberry Pi OS; macOS and
-   Windows resolve `.local` names out of the box). Then `http://ili.local/`
+   Windows resolve `.local` names out of the box). Then `http://<hostname>.local/`
    works from every device in your LAN — no DNS, no router config.
 
 Works with Docker and Podman, wired or Wi-Fi, on every OS.
 
 ### B. A separate IP for the web container (macvlan, static)
+
+⚠️ **EXPERIMENTAL** — Partly tested on a Linux VM (Hyper-V, rootful Podman 4.9.3, `eth0` as parent):
+
+- ✅ The macvlan network is created on `eth0`; the web container gets the static `LAN_IP`.
+- ✅ Web on the macvlan address answers (HTTP 200, index page), and the `/api` proxy works
+  (`/api/health` and `/api/version` return 200) — tested from a second container on the same macvlan network.
+- ✅ The host itself cannot reach the macvlan address (expected kernel restriction).
+- ❌ `eth1` as parent fails: `Device or resource busy` (kernel refuses the macvlan on that vmbus NIC; cause not found).
+- ❌ Outbound traffic from the container does not leave the VM: ping to the gateway gets no reply and no ARP
+  frames from the macvlan MAC appear on the parent NIC. This points to the Hyper-V vSwitch dropping the extra MAC
+  (usual fix: enable *MAC address spoofing* on the VM's network adapter). Not verified yet.
+- ⏳ Not tested: reachability from a real second device (phone/computer) and real DHCP (section C).
+
+Use at your own discretion and report any issues you encounter.
 
 For a shared Linux box where ili should appear as its own device in the LAN.
 Docker has **no DHCP client for containers** — the address is static; pick one

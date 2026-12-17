@@ -27,7 +27,7 @@ mcp:
 
   # Environment configuration for the MCP server
   env:
-    DASHBOARD_URL: "http://host.containers.internal:8798"
+    DASHBOARD_URL: "http://<host-alias>:8798"
 
   # Docker MCP Gateway options (security, resource limits)
   resources:

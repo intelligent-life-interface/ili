@@ -115,7 +115,7 @@ def render_markdown(slug: str, rel: str) -> dict:
     if target.suffix.lower() != ".md":
         raise ValueError("Nur .md-Dateien werden gerendert")
     if not target.is_file():
-        raise ValueError(f"Datei nicht gefunden: {rel}")
+        raise ValueError(f"Datei nicht gefunden: {rel!r}")
     if target.stat().st_size > MAX_MD_BYTES:
         raise ValueError("Datei zu gross zum Rendern")
     text = target.read_text(encoding="utf-8", errors="replace")

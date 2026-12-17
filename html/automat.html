@@ -87,6 +87,12 @@
   <h2>🟡 Warten auf deine Entscheidung <span id="dec-count" class="cat"></span></h2>
   <div id="decisions" class="grid"></div>
 
+  <h2>⏸️ Vom Automaten geparkt <span id="blocked-count" class="cat"></span></h2>
+  <div class="hint">Karten, die der Automat nach wiederholten Leerläufen in die Spalte
+    „⏸️ Wartet (Automat blockiert)" verschoben hat. Blockieren das jeweilige Board nicht,
+    ruhen aber, bis sie manuell zurückgeschoben werden.</div>
+  <div id="blocked" class="grid"></div>
+
   <h2>✅ Für den Automaten freigegeben</h2>
   <div id="autoboards"></div>
 
@@ -151,11 +157,24 @@ function workCard(w){
   </div>`;
 }
 
+function blockedCard(b){
+  const items = (b.cards||[]).map(c=>`<li>${esc(c.title||c.id)}</li>`).join('');
+  return `<div class="card">
+    <div class="cat">${esc(b.category||'')} · ${esc(b.board)}</div>
+    <div class="bname">${esc(b.board_name)} <span class="cat">(${b.count})</span></div>
+    <details><summary>Karten anzeigen</summary>
+      <ul style="margin:.4rem 0 0; padding-left:1.1rem; font-size:.83rem;">${items}</ul>
+    </details>
+    <div class="links"><a href="/project.html?id=${encodeURIComponent(b.board)}">📋 Board öffnen</a></div>
+  </div>`;
+}
+
 async function load(){
   try{
-    const [dec, st] = await Promise.all([
+    const [dec, st, bl] = await Promise.all([
       fetch('/api/automat/decisions').then(r=>r.json()),
-      fetch('/api/automat/status').then(r=>r.json())
+      fetch('/api/automat/status').then(r=>r.json()),
+      fetch('/api/automat/blocked-cards').then(r=>r.json())
     ]);
     // Wird bearbeitet
     const wk = st.workers||[];
@@ -167,6 +186,11 @@ async function load(){
     $('dec-count').textContent = ds.length?`(${ds.length})`:'';
     $('decisions').innerHTML = ds.length ? ds.map(decCard).join('')
       : '<div class="empty">Keine offenen Entscheidungen — alles läuft.</div>';
+    // Geparkte Karten
+    const bb = bl.boards||[];
+    $('blocked-count').textContent = bl.count_cards ? `(${bl.count_cards} auf ${bl.count_boards} Boards)` : '';
+    $('blocked').innerHTML = bb.length ? bb.map(blockedCard).join('')
+      : '<div class="empty">Keine geparkten Karten.</div>';
     // Freigegebene Boards
     const ab = st.auto_boards||[];
     $('autoboards').innerHTML = ab.length ? ab.map(b=>

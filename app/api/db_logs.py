@@ -30,6 +30,8 @@ def db_logs(
             "ts": r["ts"].strftime("%Y-%m-%d %H:%M:%S") if r.get("ts") else "",
             "headline": (r["message"] or "")[:200],
             "context": r["context"] or r["message"] or "",
+            # "api" = ili's own logging handler, "container" = log-collector
+            "origin": r.get("source") or "api",
         }
         for r in rows
     ]

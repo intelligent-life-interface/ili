@@ -6,6 +6,32 @@
 #
 # Build (from the repository root, not from deploy/):
 #   docker compose -f docker-compose.yml -f docker-compose.terminal.yml build terminal
+# --- docker compose plugin, built from source -------------------------------
+# Upstream's newest release (v5.8.1) ships golang.org/x/net v0.60.0 and Go
+# 1.27.4, both with open HIGH CVEs (Trivy gate, release 0.2.3). Until a release
+# carries the fixes we build the same tag ourselves with a patched toolchain
+# and x/net. The commit is pinned so a moved tag cannot swap in other code.
+# Cross-compiled on the build platform: no QEMU emulation for the arm64 image.
+# When upstream catches up: drop this stage and download the release binary.
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-trixie AS compose-build
+ARG TARGETOS=linux
+ARG TARGETARCH
+ARG COMPOSE_VERSION=v5.8.1
+ARG COMPOSE_COMMIT=60046ef6022f64924562cb01806aaee0353ea5a1
+ARG XNET_VERSION=v0.64.0
+RUN echo "[build] compose ${COMPOSE_VERSION} from source for ${TARGETOS}/${TARGETARCH}" \
+    && git clone --quiet --branch "${COMPOSE_VERSION}" --depth 1 https://github.com/docker/compose /src \
+    && cd /src \
+    && test "$(git rev-parse HEAD)" = "${COMPOSE_COMMIT}" \
+       || { echo "[build] compose tag ${COMPOSE_VERSION} does not point to ${COMPOSE_COMMIT}" >&2; exit 1; } \
+    && go get "golang.org/x/net@${XNET_VERSION}" \
+    && go mod tidy \
+    && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build -trimpath \
+         -ldflags "-w -s -X github.com/docker/compose/v5/internal.Version=${COMPOSE_VERSION}" \
+         -o /out/docker-compose ./cmd \
+    && go version -m /out/docker-compose | grep -E "^\s+(go|dep\s+golang.org/x/net)" \
+    && rm -rf /src /root/go/pkg/mod /root/.cache/go-build
+
 # Node 22 LTS on Debian 13 (Node 20 is end-of-life since 2026-04).
 FROM docker.io/library/node:22-trixie-slim
 
@@ -20,6 +46,8 @@ ARG TTYD_VERSION=1.7.7
 # `docker --version` (exit 127). A daemon has no place here anyway: the terminal
 # talks to the sandbox or the host socket via DOCKER_HOST (see
 # docker-compose.sandbox.yml / docker-compose.hostdocker.yml).
+# docker compose CLI plugin from the compose-build stage above.
+COPY --from=compose-build --chmod=755 /out/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
       tmux \
       git \
@@ -43,17 +71,8 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     # docker compose als CLI-Plugin. `docker-compose-plugin` ist KEIN Debian-Paket
     # (es kommt aus Dockers eigenem Repo) — ein apt-Eintrag dafuer laesst den Build
     # scheitern. Vier Skripte im Image rufen `docker compose`: ili-test-deploy,
-    # -promote, -remove und ili-selftest.
-    && COMPOSE_VERSION=v5.5.1 \
-    && case "$(uname -m)" in \
-         x86_64)  carch=x86_64 ;; \
-         aarch64) carch=aarch64 ;; \
-         *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;; \
-       esac \
-    && mkdir -p /usr/local/lib/docker/cli-plugins \
-    && curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
-         "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${carch}" \
-    && chmod +x /usr/local/lib/docker/cli-plugins/docker-compose \
+    # -promote, -remove und ili-selftest. The binary itself is copied in from
+    # the compose-build stage; this only checks that it runs.
     && docker compose version \
     && docker --version \
     # openssh-server's postinst runs ssh-keygen -A. Those keys must die in

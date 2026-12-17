@@ -3,7 +3,7 @@
   <img src="html/img/ili-logo-light.svg" width="160" alt="ili">
 </picture></p>
 
-# Home Stack Dashboard
+# ili — Kanban-Dashboard für KI-gestützte Entwicklung
 
 [![Release](https://img.shields.io/github/v/release/intelligent-life-interface/ili?display_name=tag&sort=semver)](https://github.com/intelligent-life-interface/ili/releases)
 [![Release images](https://github.com/intelligent-life-interface/ili/actions/workflows/release.yml/badge.svg)](https://github.com/intelligent-life-interface/ili/actions/workflows/release.yml)
@@ -11,7 +11,10 @@
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-toa1984%2Fili-blue?logo=docker)](https://hub.docker.com/r/toa1984/ili)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 
-Ein persönliches Homelab-Dashboard mit Multi-Board Kanban, KI-Chat, Projekt-Management und Homelab-Automatisierung.
+**ili** ist ein self-hosted AI project board: Multi-Board Kanban als Gedächtnis für
+die Zusammenarbeit mit Claude Code, dazu KI-Chat, Projekt-Management und
+Homelab-Automatisierung — ein persönliches Homelab-Dashboard, entwickelt von der
+Organisation [intelligent-life-interface](https://github.com/intelligent-life-interface).
 
 **Stack:** Python 3.11 / FastAPI · nginx · JSON-basierte Boards · Anthropic Claude (Abo oder API-Key, Pflicht) · Kanban-Automat (headless Claude-Worker) · Ollama (optional)
 
@@ -53,7 +56,7 @@ Ein persönliches Homelab-Dashboard mit Multi-Board Kanban, KI-Chat, Projekt-Man
 ## Voraussetzungen
 
 - Linux mit systemd (rootless Podman oder Docker)
-- **Adresse im LAN:** ili antwortet unter der Adresse der Maschine (empfohlen: `ILI_PORT=80` + mDNS → `http://ili.local/`); eine eigene LAN-IP für den Web-Container gibt es optional per macvlan (`docker-compose.lan.yml`, statisch — Docker kennt kein DHCP für Container; echtes DHCP nur mit Podman als root). Details: [QUICKSTART → Reaching ili by its own address](QUICKSTART.md#reaching-ili-by-its-own-address).
+- **Adresse im LAN:** ili antwortet unter der Adresse der Maschine (empfohlen: `ILI_PORT=80` + mDNS → `http://<hostname>.local/`); eine eigene LAN-IP für den Web-Container gibt es optional per macvlan (`docker-compose.lan.yml`, statisch — Docker kennt kein DHCP für Container; echtes DHCP nur mit Podman als root). Details: [QUICKSTART → Reaching ili by its own address](QUICKSTART.md#reaching-ili-by-its-own-address).
 - **Idealerweise ein eigener Rechner** (alter Laptop, Mini-PC, Raspberry Pi, kleine VM/VPS): Das Projekt-Terminal ist voller Shell-Zugriff, Claude arbeitet darin autonom (Kanban-Automat), und Projekte sollen künftig eigene Container starten können — alles, was ili kann, kann es mit der Maschine machen, auf der es läuft. Der Arbeits-PC taugt zum Ausprobieren, nicht als Dauerheimat.
 - Python 3.11+
 - nginx (für das Frontend-Serving)
@@ -213,12 +216,12 @@ Bearbeite `scan_config.json` (aus `scan_config.example.json`):
 
 ```json
 {
-    "ranges": ["192.168.1.0/24"],
+    "ranges": ["<dein-lan>/24"],
     "ports": [22, 80, 443, 8080, 8443, ...],
     "timeout_tcp": 0.5,
     "timeout_http": 2.0,
     "threads": 100,
-    "exclude_ips": ["192.168.1.0", "192.168.1.255"]
+    "exclude_ips": ["<netzwerk-adresse>", "<broadcast-adresse>"]
 }
 ```
 

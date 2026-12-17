@@ -1,0 +1,21 @@
+# ili-update.path — Path unit that watches for update requests from the Dashboard
+#
+# This unit monitors the ./updates/.update-request marker file. When the Dashboard
+# button "Jetzt updaten" is clicked, it writes a marker; this path unit detects
+# the change and triggers ili-update.service to run.
+#
+# Installation: see ../systemd/INSTALL.md
+
+[Unit]
+Description=ili Dashboard Update Request Monitor
+Documentation=file://__ILI_REPO__/QUICKSTART.md#automatic-updates-dashboard-button
+
+[Path]
+# Watch for modifications or creation of the marker file
+PathModified=__ILI_REPO__/updates/.update-request
+PathExists=__ILI_REPO__/updates/.update-request
+# Trigger the service
+Unit=ili-update.service
+
+[Install]
+WantedBy=default.target

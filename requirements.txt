@@ -8,3 +8,4 @@ markdown
 pydantic
 anthropic
 psycopg[binary]
+docker>=7.2,<8

@@ -164,6 +164,14 @@ function renderProjectHead() {
                 `<option value="${escHtmlRel(key)}" ${key === eisKey ? 'selected' : ''}>${m.emoji} ${escHtmlRel(m.label)}</option>`)
         ).join('');
 
+        // Themen-Picker aus /themes (zentrale Themen→Farben-Config, projektübergreifend).
+        // Manuelle Wahl setzt theme_src=manual — der Bulk-Zuordner überschreibt sie nie.
+        const themes = (typeof themesData !== 'undefined' && themesData) || {};
+        const themeOptions = ['<option value="">— Thema —</option>'].concat(
+            Object.entries(themes).map(([key, t]) =>
+                `<option value="${escHtmlRel(key)}" ${key === entry.theme ? 'selected' : ''}>${t.emoji || ''} ${escHtmlRel(t.label)}</option>`)
+        ).join('');
+
         // Priority Widget-Sektion (nur wenn erreichbar)
         let iseHtml = '';
         if (projHeadIse?.available) {
@@ -192,12 +200,15 @@ function renderProjectHead() {
             ${subtitle}
             <div class="ph-md" id="ph-md">${mdHtml}</div>
             <div class="ph-md-actions"><button class="ph-btn" onclick="openProjHeadEditor()">✏️ Beschreibung bearbeiten</button></div>
+            ${typeof _projGoalHtml === 'function' ? _projGoalHtml() : ''}
             ${iseHtml}
             <div class="ph-section ph-meta-row">
                 <select id="ph-cat-select" onchange="setProjCategory(this.value)">${catOptions}</select>
                 <select id="ph-status-select" onchange="setProjStatus(this.value)">${statusOptions}</select>
                 <select id="ph-prio-select" title="Projekt-Priorität (wie in der Projekt-Übersicht)"
                         onchange="setProjPrio(this.value)">${prioOptions}</select>
+                <select id="ph-theme-select" title="Thema des Projekts — bestimmt die projektübergreifende Farbe der Unterprojekt-Darstellung (zentrale themes.json)"
+                        onchange="setProjTheme(this.value)">${themeOptions}</select>
                 <input type="color" id="ph-color" value="${escHtmlRel(entry.color || '#4a90e2')}" title="Projektfarbe"
                        oninput="setProjColorDebounced(this.value)">
                 <input type="text" id="ph-icon" class="ph-icon-input" value="${escHtmlRel(entry.icon || '')}"
@@ -360,6 +371,24 @@ async function setProjPrio(key) {
         setTimeout(() => setSaveStatus('', ''), 2000);
     } catch (e) {
         console.error('[Project] Prioritaets-Fehler:', e);
+        setSaveStatus('❌ ' + e.message, 'err');
+    }
+}
+
+// Thema setzen (Manifest `theme` + `theme_src=manual`). "" = Thema entfernen —
+// Backend räumt dann auch theme_src weg. Farbe wird überall zur Renderzeit aufgelöst.
+async function setProjTheme(key) {
+    console.log('[Project] setProjTheme:', BOARD_ID, '→', key || '(leer)');
+    try {
+        const body = key ? { theme: key, theme_src: 'manual' } : { theme: '' };
+        const res = await API.patchBoard(BOARD_ID, body);
+        if (res?.entry) projHeadEntry = res.entry;
+        renderProjectHead();
+        if (typeof loadSubprojects === 'function') loadSubprojects();   // Farben nachziehen
+        setSaveStatus('✅ Thema gespeichert', 'ok');
+        setTimeout(() => setSaveStatus('', ''), 2000);
+    } catch (e) {
+        console.error('[Project] Thema-Fehler:', e);
         setSaveStatus('❌ ' + e.message, 'err');
     }
 }

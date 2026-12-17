@@ -206,3 +206,41 @@
 .update-banner__copy-btn:active {
   transform: scale(0.95);
 }
+
+/* "Jetzt updaten" button — prominent CTA */
+.update-banner__now-btn {
+  grid-column: 1 / -1;
+  padding: 0.6rem 1.2rem;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  border: none;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
+  white-space: nowrap;
+}
+
+.update-banner__now-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+  transform: translateY(-1px);
+}
+
+.update-banner__now-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.update-banner__now-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .update-banner__now-btn {
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+  }
+}

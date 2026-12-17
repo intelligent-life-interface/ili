@@ -22,8 +22,8 @@ The second command prints the password for the terminal route. Without
 
 ```
 [ili-setup] ================ ili project terminal ================
-[ili-setup]    user:     your_username
-[ili-setup]    password: YOUR_PASSWORD_HERE
+[ili-setup]    user:     <configured TERMINAL_USER, default ili>
+[ili-setup]    password: <generated or configured TERMINAL_PASSWORD>
 ```
 
 Then open a board and switch to the terminal — the browser asks for those
@@ -51,9 +51,8 @@ containers): it prints a URL and waits for a code.
 **Pick whichever fits you — but pick one.** The bare Kanban board works without a
 sign-in, yet every new project then stays an empty template: project preparation
 (CLAUDE.md, tags, idea cards), the board assistant and the Kanban automat all go
-through the Claude bridge inside this container (port 8950, reached by `api` as
-`http://terminal:8950`). Since v0.1.7 the board shows a red «KI-Vorbereitung
-fehlgeschlagen» card when the bridge is down or not signed in.
+through the Claude bridge inside this container. Since v0.1.7 the board shows a red
+«KI-Vorbereitung fehlgeschlagen» card when the bridge is down or not signed in.
 
 | Way | What you do | Good for |
 |---|---|---|
@@ -171,8 +170,8 @@ falls back to stdout-only logging, nothing breaks.
 Reach it from code running in the terminal:
 
 ```
-host db · port 5432
-postgresql://ili:CHANGE-ME@db:5432/ili
+host db · port 5432 · user ili · database ili
+password: CHANGE-ME (default until POSTGRES_PASSWORD is set)
 ```
 
 Credentials come from `.env` (`POSTGRES_USER`, `POSTGRES_PASSWORD`,
@@ -215,8 +214,8 @@ shared default network), it already reaches the database by service name, no
 published port needed:
 
 ```
-host db · port 5432
-postgresql://ili:<POSTGRES_PASSWORD>@db:5432/ili
+host db · port 5432 · user ili · database ili
+password: value of POSTGRES_PASSWORD in .env
 ```
 
 **If the BI tool runs in a different Compose project or a standalone
@@ -426,8 +425,10 @@ docker build -t my-app ./projects/board-name
 docker run --name my-app -v /projects/board-name:/app:z -p 8100:3000 my-app
 ```
 
-**Ports:** Bind your project container to a port between **8100 and 8119** and reach it
-at `http://<host>:<port>` — nothing else to configure.
+**Ports:** Every board gets its own fixed port from the range **8100–8119**, assigned by ili
+when the board is created (or later under Settings → Docker → "Reserved ports for projects"). The number
+stays the same across restarts. Find yours in Settings → Docker or in `/projects/CLAUDE.md`,
+bind your container to it (`-p <port>:3000`) and reach it at `http://<host>:<port>`.
 
 Behind that: the sandbox publishes no port at all. A small `gateway` container
 (`nginx:alpine`) reserves the range on the host and forwards it 1:1 into the sandbox
@@ -506,10 +507,11 @@ docker run --name my-app -v "$PROJECTS_HOST_DIR/projects/board-name:/app:z" \
 `PROJECTS_HOST_DIR` is passed into the terminal by the overlay, so it is available
 as a shell variable.
 
-**Ports:** Use 8100–8119 by convention (same range as the sandbox). There is no gateway
-here — project containers are plain host containers, so `-p 8100:3000` already publishes
-a host port. Nothing reserves the range for you, so conflicts with other services on the
-host are possible.
+**Ports:** Use the port ili assigned to your board (the same 8100–8119 range as the sandbox,
+see Settings → Docker → "Reserved ports for projects"). There is no gateway here — project containers are
+plain host containers, so `-p <port>:3000` publishes the host port directly. ili keeps the
+books, so two boards do not get the same number. Ports that are used by other services on
+the host are not known to ili and can still conflict; pick a free one from the list there.
 
 **Cleanup:** `docker system prune` cleans up the host's Docker daemon. Be careful.
 

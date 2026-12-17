@@ -26,6 +26,7 @@ window.TermWatchdog = (function () {
   const STUCK_GRACE_MS   = 12000;  // so lange darf ttyd selbst "Reconnecting..." zeigen
   const RELOAD_COOLDOWN  = 10000;  // max. 1 Reload pro iframe in diesem Fenster
   const NOTERM_GRACE_MS  = 30000;  // Fehlerseite/502 statt Terminal: so lange warten, dann neu versuchen
+  const SESSION_LIMIT_GRACE_MS = 120000; // Session-Limit: 2min warten (bis Reset), dann neu laden
 
   // iframeEl -> { label, stuckSince, lastReload }
   const frames = new Map();
@@ -46,6 +47,8 @@ window.TermWatchdog = (function () {
       const txt = (div.textContent || "").trim();
       if (txt === "Connection Closed") return "closed";
       if (txt === "Reconnecting...")   return "reconnecting";
+      // Session-Limit-Fehler: "You've hit your session limit · resets HH:MMam"
+      if (txt && txt.includes("session limit")) return "session-limit";
     }
     return "ok";
   }
@@ -72,6 +75,12 @@ window.TermWatchdog = (function () {
         if (!st.stuckSince) { st.stuckSince = Date.now(); LOG(st.label + ": ttyd versucht Reconnect — beobachte"); }
         else if (Date.now() - st.stuckSince > STUCK_GRACE_MS) {
           maybeReload(el, st, "Reconnecting haengt >" + (STUCK_GRACE_MS / 1000) + "s");
+        }
+      } else if (s === "session-limit") {
+        // Session-Limit erkannt — warte bis zum Reset (typisch 2min), dann neu laden
+        if (!st.stuckSince) { st.stuckSince = Date.now(); LOG(st.label + ": Session-Limit erkannt — warte auf Reset"); }
+        else if (Date.now() - st.stuckSince > SESSION_LIMIT_GRACE_MS) {
+          maybeReload(el, st, "Session-Limit haengt >" + (SESSION_LIMIT_GRACE_MS / 1000) + "s");
         }
       } else if ((s === "noterm" || s === "blocked") && el.src && el.src !== "about:blank") {
         // Fehlerseite/502 statt Terminal (z.B. Reload während Dienst kurz weg war):
